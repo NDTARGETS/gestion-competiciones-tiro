@@ -36,6 +36,11 @@ La primera vez, Windows preguntará si permite que Python use la red: hay que ma
 5. **Puntuar**: disparo a disparo, marcando dieces interiores, X o V según la modalidad. Enter pasa
    al siguiente disparo. Cada corrección queda registrada. Una entrada cerrada no admite cambios.
 6. **Clasificación**: por modalidad y categoría, o general.
+   - **Acta en PDF**: botón en la competición y en la clasificación. Lleva el logo del club, la
+     clasificación por modalidad y categoría, observaciones y firmas. Se abre en el navegador para
+     imprimir o guardar.
+   - **Exportar CSV**: abre directamente en Excel (separado por `;`, decimales con coma). Hay una
+     versión con cada disparo (los interiores van marcados con `*`).
 7. **Tablets**: en la página *Tablets* aparece un QR para emparejar la app de puntuación. Cada
    competición la puntúa una sola tablet a la vez; si hay varias competiciones a la vez, cada
    tablet toma la suya. Desde el PC se puede liberar una competición para pasarla a otra tablet.

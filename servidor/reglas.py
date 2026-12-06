@@ -77,6 +77,11 @@ class Resultado:
     disparos: list[int] = field(default_factory=list)
     puesto: int = 0
     completo: bool = False
+    licencia: str = ""
+    dorsal: str = ""
+    entrada: int | None = None
+    puesto_tiro: int | None = None
+    interior_por_disparo: list[bool] = field(default_factory=list)
 
 
 def calcular(res: Resultado, disparos: dict[int, tuple[int, int]],
@@ -85,6 +90,7 @@ def calcular(res: Resultado, disparos: dict[int, tuple[int, int]],
     res.disparos = [disparos.get(n, (0, 0))[0] for n in range(1, n_disparos + 1)]
     res.total = sum(res.disparos)
     res.interiores = sum(disparos.get(n, (0, 0))[1] for n in range(1, n_disparos + 1))
+    res.interior_por_disparo = [bool(disparos.get(n, (0, 0))[1]) for n in range(1, n_disparos + 1)]
     res.series = [sum(res.disparos[i:i + por_serie]) for i in range(0, n_disparos, por_serie)]
     res.completo = all(n in disparos for n in range(1, n_disparos + 1))
     return res

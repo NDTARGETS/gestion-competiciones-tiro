@@ -13,7 +13,7 @@ import socket
 
 import segno
 
-from . import api, db, reglas, servicio
+from . import acta, api, db, reglas, servicio
 
 BASE = Path(__file__).parent
 TIPOS_INTERIOR = {"ninguno": "Ninguno", "diez": "Dieces interiores", "x": "X", "v": "V"}
@@ -283,19 +283,26 @@ def crear_app(ruta_db=None) -> FastAPI:
     @app.get("/competiciones/{cid}/clasificacion", response_class=HTMLResponse)
     def clasif(request: Request, cid: int, por_categoria: int = 1):
         c = uno("SELECT * FROM competicion WHERE id = ?", cid)
-        bloques = []
-        for m in q("SELECT m.* FROM modalidad m JOIN competicion_modalidad cm ON cm.modalidad_id = m.id "
-                   "WHERE cm.competicion_id = ? ORDER BY m.nombre", cid):
-            if por_categoria:
-                cats = [r[0] for r in q("SELECT DISTINCT categoria FROM inscripcion WHERE "
-                                        "competicion_id = ? AND modalidad_id = ? ORDER BY categoria", cid, m["id"])]
-                for cat in cats:
-                    bloques.append((m, cat, servicio.clasificacion(con, cid, m["id"], cat)))
-            else:
-                res = servicio.clasificacion(con, cid, m["id"])
-                if res:
-                    bloques.append((m, "General", res))
+        bloques = servicio.bloques_clasificacion(con, cid, bool(por_categoria))
         return ver(request, "clasificacion.html", c=c, bloques=bloques, por_categoria=por_categoria)
+
+    # ---------- Acta y exportación ----------
+    def nombre_fichero(cid, ext):
+        nombre = uno("SELECT nombre FROM competicion WHERE id = ?", cid)[0]
+        limpio = "".join(ch if ch.isalnum() else "_" for ch in nombre).strip("_")[:60] or "competicion"
+        return f'attachment; filename="acta_{cid}.{ext}"; filename*=UTF-8\'\'{quote(limpio)}.{ext}'
+
+    @app.get("/competiciones/{cid}/acta.pdf")
+    def acta_pdf(cid: int, por_categoria: int = 1, descargar: int = 0):
+        datos = acta.generar_pdf(con, cid, bool(por_categoria))
+        cab = {"Content-Disposition": nombre_fichero(cid, "pdf")} if descargar else {}
+        return Response(datos, media_type="application/pdf", headers=cab)
+
+    @app.get("/competiciones/{cid}/resultados.csv")
+    def resultados_csv(cid: int, disparos: int = 0):
+        return Response(acta.generar_csv(con, cid, bool(disparos)).encode("utf-8"),
+                        media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": nombre_fichero(cid, "csv")})
 
     # ---------- Configuración del club ----------
     TIPOS_LOGO = {"image/png", "image/jpeg", "image/svg+xml", "image/webp"}

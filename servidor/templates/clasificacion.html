@@ -3,6 +3,11 @@
 {% block contenido %}
 <p><a href="/competiciones/{{ c.id }}">← {{ c.nombre }}</a></p>
 <h1>Clasificación</h1>
+<div class="fila">
+  <a class="boton" href="/competiciones/{{ c.id }}/acta.pdf?por_categoria={{ por_categoria|default(1) }}" target="_blank">Acta en PDF</a>
+  <a class="boton secundario" href="/competiciones/{{ c.id }}/resultados.csv">Exportar CSV (Excel)</a>
+  <a class="boton secundario" href="/competiciones/{{ c.id }}/resultados.csv?disparos=1">CSV con cada disparo</a>
+</div>
 <p>{% if por_categoria %}<a href="?por_categoria=0">Ver general por modalidad</a>{% else %}<a href="?por_categoria=1">Ver por categorías</a>{% endif %}</p>
 {% for m, cat, filas in bloques %}
 <h2>{{ m.nombre }} · {{ cat }}</h2>

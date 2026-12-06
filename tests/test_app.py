@@ -117,3 +117,44 @@ def test_configuracion_club(cli):
     assert "PNG" in r.text
     cli.post("/configuracion", data={"club_nombre": "X", "quitar_logo": "1"})
     assert cli.get("/logo-club").status_code == 404
+
+
+def test_acta_pdf_y_csv(cli):
+    con, cid, pa, ca = _preparar(cli)
+    i1 = con.execute("SELECT id FROM inscripcion WHERE modalidad_id = ? AND deportista_id = 1", (pa,)).fetchone()[0]
+    i3 = con.execute("SELECT id FROM inscripcion WHERE modalidad_id = ?", (ca,)).fetchone()[0]
+    cli.post(f"/inscripciones/{i1}/puntuar", data={f"d{n}": "10" for n in range(1, 61)} | {"i1": "1"})
+    cli.post(f"/inscripciones/{i3}/puntuar", data={"d1": "10.4", "d2": "9,8"})
+    cli.post("/configuracion", data={"club_nombre": "Club de Tiro Ejemplo"},
+             files={"logo": ("logo.png", PNG_1x1, "image/png")})
+
+    for url in [f"/competiciones/{cid}/acta.pdf", f"/competiciones/{cid}/acta.pdf?por_categoria=0&descargar=1"]:
+        r = cli.get(url)
+        assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+        assert r.content.startswith(b"%PDF") and len(r.content) > 1500
+
+    r = cli.get(f"/competiciones/{cid}/resultados.csv")
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    texto = r.content.decode("utf-8")
+    assert texto.startswith("﻿")
+    filas = [l.split(";") for l in texto.lstrip("﻿").strip().split("\r\n")]
+    cab = filas[0]
+    assert cab[:6] == ["Competición", "Fecha", "Modalidad", "Categoría", "Puesto", "Deportista"]
+    ana_pa = next(f for f in filas if f[2] == "Pistola aire 10 m" and f[5].startswith("López"))
+    assert ana_pa[cab.index("Total")] == "600" and ana_pa[cab.index("Interiores")] == "1"
+    ana_ca = next(f for f in filas if f[2] == "Carabina aire 10 m")
+    assert ana_ca[cab.index("Total")] == "20,2" and ana_ca[cab.index("Completo")] == "No"
+
+    r = cli.get(f"/competiciones/{cid}/resultados.csv?disparos=1")
+    filas = [l.split(";") for l in r.content.decode("utf-8").lstrip("﻿").strip().split("\r\n")]
+    ana_pa = next(f for f in filas if f[2] == "Pistola aire 10 m" and f[5].startswith("López"))
+    assert ana_pa[filas[0].index("D1")] == "10*" and ana_pa[filas[0].index("D2")] == "10"
+
+    assert "Acta en PDF" in cli.get(f"/competiciones/{cid}").text
+    assert "Exportar CSV" in cli.get(f"/competiciones/{cid}/clasificacion").text
+
+
+def test_acta_sin_inscripciones(cli):
+    r = cli.post("/competiciones/guardar", data={"nombre": "Vacía", "fecha_inicio": "2026-12-13"}, follow_redirects=False)
+    cid = r.headers["location"].rsplit("/", 1)[1]
+    assert cli.get(f"/competiciones/{cid}/acta.pdf").content.startswith(b"%PDF")

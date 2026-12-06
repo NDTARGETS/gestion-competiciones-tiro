@@ -3,7 +3,11 @@
 {% block contenido %}
 <h1>{{ c.nombre }}</h1>
 <p>{{ c.fecha_inicio }}{% if c.fecha_fin != c.fecha_inicio %} a {{ c.fecha_fin }}{% endif %} · {{ c.lugar }} · {{ c.ambito }}</p>
-<p><a class="boton" href="/competiciones/{{ c.id }}/clasificacion">Clasificación</a></p>
+<div class="fila">
+  <a class="boton" href="/competiciones/{{ c.id }}/clasificacion">Clasificación</a>
+  <a class="boton" href="/competiciones/{{ c.id }}/acta.pdf" target="_blank">Acta en PDF</a>
+  <a class="boton secundario" href="/competiciones/{{ c.id }}/resultados.csv">Exportar CSV (Excel)</a>
+</div>
 {% if c.tablet %}
 <form method="post" action="/competiciones/{{ c.id }}/liberar" class="fila">
   <span>Puntuando desde <strong>{{ c.tablet }}</strong>.</span>

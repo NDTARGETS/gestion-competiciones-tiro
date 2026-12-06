@@ -120,8 +120,10 @@ def asignar_puesto(con, entrada_id: int, puesto: int, inscripcion_id: int) -> No
 def clasificacion(con, competicion_id: int, modalidad_id: int,
                   categoria: str | None = None) -> list[reglas.Resultado]:
     mod = con.execute("SELECT * FROM modalidad WHERE id = ?", (modalidad_id,)).fetchone()
-    sql = ("SELECT i.id, i.categoria, d.nombre, d.apellidos, d.club FROM inscripcion i "
+    sql = ("SELECT i.id, i.categoria, i.dorsal, d.nombre, d.apellidos, d.club, d.licencia, "
+           "e.numero AS entrada, a.puesto FROM inscripcion i "
            "JOIN deportista d ON d.id = i.deportista_id "
+           "LEFT JOIN asignacion a ON a.inscripcion_id = i.id LEFT JOIN entrada e ON e.id = a.entrada_id "
            "WHERE i.competicion_id = ? AND i.modalidad_id = ?")
     params: list = [competicion_id, modalidad_id]
     if categoria:
@@ -129,7 +131,27 @@ def clasificacion(con, competicion_id: int, modalidad_id: int,
         params.append(categoria)
     resultados = []
     for f in con.execute(sql, params).fetchall():
-        res = reglas.Resultado(f["id"], f"{f['apellidos']}, {f['nombre']}", f["club"], f["categoria"])
+        res = reglas.Resultado(f["id"], f"{f['apellidos']}, {f['nombre']}", f["club"], f["categoria"],
+                               licencia=f["licencia"], dorsal=f["dorsal"], entrada=f["entrada"],
+                               puesto_tiro=f["puesto"])
         reglas.calcular(res, disparos(con, f["id"]), mod["disparos"], mod["disparos_por_serie"])
         resultados.append(res)
     return reglas.clasificar(resultados, mod["desempate"])
+
+
+def bloques_clasificacion(con, competicion_id: int, por_categoria: bool = True):
+    """[(modalidad, categoría o 'General', [Resultado...])] en orden de presentación."""
+    bloques = []
+    for m in con.execute("SELECT m.* FROM modalidad m JOIN competicion_modalidad cm ON cm.modalidad_id = m.id "
+                         "WHERE cm.competicion_id = ? ORDER BY m.nombre", (competicion_id,)).fetchall():
+        if por_categoria:
+            cats = [r[0] for r in con.execute(
+                "SELECT DISTINCT categoria FROM inscripcion WHERE competicion_id = ? AND modalidad_id = ? "
+                "ORDER BY categoria", (competicion_id, m["id"]))]
+            for cat in cats:
+                bloques.append((m, cat, clasificacion(con, competicion_id, m["id"], cat)))
+        else:
+            res = clasificacion(con, competicion_id, m["id"])
+            if res:
+                bloques.append((m, "General", res))
+    return bloques
