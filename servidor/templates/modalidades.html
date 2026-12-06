@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block contenido %}
+<h1>Modalidades</h1>
+<p><a class="boton" href="/modalidades/nueva">Nueva modalidad</a></p>
+<table>
+<tr><th>Código</th><th>Nombre</th><th>Tipo</th><th>Arma</th><th>Distancia</th><th>Disparos</th><th>Puntuación</th><th>Interiores</th><th>Final</th><th>Activa</th></tr>
+{% for m in modalidades %}
+<tr class="{{ '' if m.activa else 'apagada' }}">
+<td>{{ m.codigo }}</td><td><a href="/modalidades/{{ m.id }}">{{ m.nombre }}</a></td><td>{{ m.tipo }}</td><td>{{ m.arma }}</td>
+<td>{{ m.distancia_m }} m</td><td>{{ m.disparos }} ({{ m.disparos_por_serie }} por serie)</td>
+<td>{{ 'Décimas' if m.decimales else 'Enteros' }}, máx. {{ m.max_disparo|pts(m.decimales) }}</td>
+<td>{{ TIPOS_INTERIOR[m.interiores] }}</td><td>{{ 'Sí' if m.tiene_final else 'No' }}</td><td>{{ 'Sí' if m.activa else 'No' }}</td></tr>
+{% endfor %}
+</table>
+{% endblock %}

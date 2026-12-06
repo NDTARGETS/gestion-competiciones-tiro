@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block contenido %}
+<p><a href="/competiciones/{{ c.id }}">← {{ c.nombre }}</a></p>
+<h1>Entrada {{ e.numero }}</h1>
+<form method="post" action="/entradas/{{ e.id }}/estado" class="fila">
+  <label>Hora <input type="time" name="hora_inicio" value="{{ e.hora_inicio }}"></label>
+  <label>Estado <select name="estado">
+    <option value="preparada" {% if e.estado == 'preparada' %}selected{% endif %}>Preparada</option>
+    <option value="en_curso" {% if e.estado == 'en_curso' %}selected{% endif %}>En curso</option>
+    <option value="cerrada" {% if e.estado == 'cerrada' %}selected{% endif %}>Cerrada</option></select></label>
+  <button>Guardar</button>
+</form>
+
+<h2>Puestos</h2>
+<table>
+<tr><th>Puesto</th><th>Deportista</th><th>Modalidad</th><th>Categoría</th><th>Disparos anotados</th><th></th></tr>
+{% for p in puestos %}
+<tr><td class="num">{{ p.puesto }}</td><td>{{ p.apellidos }}, {{ p.nombre }}</td><td>{{ p.modalidad }}</td><td>{{ p.categoria }}</td>
+<td>{{ p.hechos }} / {{ p.disparos }}</td>
+<td class="acciones"><a href="/inscripciones/{{ p.inscripcion_id }}/puntuar">Puntuar</a>
+{% if e.estado != 'cerrada' %}<form method="post" action="/asignaciones/{{ p.id }}/quitar"><button class="enlace">Quitar</button></form>{% endif %}</td></tr>
+{% else %}
+<tr><td colspan="6">Sin deportistas asignados.</td></tr>
+{% endfor %}
+</table>
+
+{% if e.estado != 'cerrada' %}
+<h2>Asignar puesto</h2>
+{% if libres %}
+<form method="post" action="/entradas/{{ e.id }}/asignar" class="fila">
+  <label>Puesto <input type="number" name="puesto" min="1" value="{{ siguiente }}" required size="4"></label>
+  <select name="inscripcion_id" required>
+    {% for l in libres %}<option value="{{ l.id }}">{{ l.apellidos }}, {{ l.nombre }} · {{ l.modalidad }}</option>{% endfor %}
+  </select>
+  <button>Asignar</button>
+</form>
+{% else %}<p>Todas las inscripciones tienen puesto.</p>{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Clasificación · {{ c.nombre }}{% endblock %}
+{% block contenido %}
+<p><a href="/competiciones/{{ c.id }}">← {{ c.nombre }}</a></p>
+<h1>Clasificación</h1>
+<p>{% if por_categoria %}<a href="?por_categoria=0">Ver general por modalidad</a>{% else %}<a href="?por_categoria=1">Ver por categorías</a>{% endif %}</p>
+{% for m, cat, filas in bloques %}
+<h2>{{ m.nombre }} · {{ cat }}</h2>
+<table>
+<tr><th>Puesto</th><th>Deportista</th><th>Club</th>{% if cat == 'General' %}<th>Categoría</th>{% endif %}
+{% for s in range(filas[0].series|length) %}<th class="num">S{{ s + 1 }}</th>{% endfor %}
+<th class="num">Total</th>{% if m.interiores != 'ninguno' %}<th class="num">{{ NOMBRE_INTERIOR[m.interiores] }}</th>{% endif %}</tr>
+{% for r in filas %}
+<tr class="{{ '' if r.completo else 'incompleto' }}"><td class="num">{{ r.puesto }}</td><td>{{ r.nombre }}</td><td>{{ r.club }}</td>{% if cat == 'General' %}<td>{{ r.categoria }}</td>{% endif %}
+{% for s in r.series %}<td class="num">{{ s|pts(m.decimales) }}</td>{% endfor %}
+<td class="num total">{{ r.total|pts(m.decimales) }}</td>{% if m.interiores != 'ninguno' %}<td class="num">{{ r.interiores }}</td>{% endif %}</tr>
+{% endfor %}
+</table>
+{% else %}
+<p>Todavía no hay inscripciones.</p>
+{% endfor %}
+<p class="nota">Las filas en gris tienen disparos sin anotar.</p>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block contenido %}
+<h1>Competiciones</h1>
+<p><a class="boton" href="/competiciones/nueva">Nueva competición</a></p>
+<table>
+<tr><th>Fecha</th><th>Nombre</th><th>Lugar</th><th>Ámbito</th></tr>
+{% for c in competiciones %}
+<tr><td>{{ c.fecha_inicio }}</td><td><a href="/competiciones/{{ c.id }}">{{ c.nombre }}</a></td><td>{{ c.lugar }}</td><td>{{ c.ambito }}</td></tr>
+{% else %}
+<tr><td colspan="4">Todavía no hay competiciones.</td></tr>
+{% endfor %}
+</table>
+{% endblock %}

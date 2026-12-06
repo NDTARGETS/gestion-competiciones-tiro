@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block titulo %}{{ c.nombre }}{% endblock %}
+{% block contenido %}
+<h1>{{ c.nombre }}</h1>
+<p>{{ c.fecha_inicio }}{% if c.fecha_fin != c.fecha_inicio %} a {{ c.fecha_fin }}{% endif %} · {{ c.lugar }} · {{ c.ambito }}</p>
+<p><a class="boton" href="/competiciones/{{ c.id }}/clasificacion">Clasificación</a></p>
+
+<h2>Modalidades</h2>
+<p>{% for m in modalidades %}<span class="etiqueta">{{ m.nombre }}</span> {% else %}Ninguna{% endfor %}</p>
+
+<h2>Inscripciones ({{ inscripciones|length }})</h2>
+<form method="post" action="/competiciones/{{ c.id }}/inscribir" class="fila">
+  <select name="deportista_id" required>
+    <option value="">Deportista…</option>
+    {% for d in deportistas %}<option value="{{ d.id }}">{{ d.apellidos }}, {{ d.nombre }} {% if d.licencia %}({{ d.licencia }}){% endif %}</option>{% endfor %}
+  </select>
+  <select name="modalidad_id" required>
+    {% for m in modalidades %}<option value="{{ m.id }}">{{ m.nombre }}</option>{% endfor %}
+  </select>
+  <input name="categoria" placeholder="Categoría (automática si se deja vacía)">
+  <input name="dorsal" placeholder="Dorsal" size="6">
+  <button>Inscribir</button>
+</form>
+<table>
+<tr><th>Deportista</th><th>Club</th><th>Modalidad</th><th>Categoría</th><th>Dorsal</th><th>Entrada / puesto</th><th></th></tr>
+{% for i in inscripciones %}
+<tr><td>{{ i.apellidos }}, {{ i.nombre }}</td><td>{{ i.club }}</td><td>{{ i.modalidad }}</td><td>{{ i.categoria }}</td><td>{{ i.dorsal }}</td>
+<td>{% if i.entrada %}Entrada {{ i.entrada }}, puesto {{ i.puesto }}{% else %}<span class="aviso">Sin puesto</span>{% endif %}</td>
+<td class="acciones"><a href="/inscripciones/{{ i.id }}/puntuar">Puntuar</a>
+<form method="post" action="/inscripciones/{{ i.id }}/borrar" onsubmit="return confirm('¿Borrar la inscripción y sus puntuaciones?')"><button class="enlace">Borrar</button></form></td></tr>
+{% endfor %}
+</table>
+
+<h2>Entradas</h2>
+<form method="post" action="/competiciones/{{ c.id }}/entradas" class="fila">
+  <input type="time" name="hora_inicio"> <button>Nueva entrada</button>
+</form>
+<table>
+<tr><th>Entrada</th><th>Hora</th><th>Puestos ocupados</th><th>Estado</th></tr>
+{% for e in entradas %}
+<tr><td><a href="/entradas/{{ e.id }}">Entrada {{ e.numero }}</a></td><td>{{ e.hora_inicio }}</td><td>{{ e.ocupados }}</td><td>{{ e.estado|replace('_', ' ') }}</td></tr>
+{% endfor %}
+</table>
+{% endblock %}

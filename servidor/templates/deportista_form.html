@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block contenido %}
+<h1>{{ 'Editar' if d else 'Nuevo' }} deportista</h1>
+<form method="post" action="/deportistas/guardar" class="formulario">
+  {% if d %}<input type="hidden" name="id" value="{{ d.id }}">{% endif %}
+  <label>Nombre <input name="nombre" required value="{{ d.nombre if d else '' }}"></label>
+  <label>Apellidos <input name="apellidos" required value="{{ d.apellidos if d else '' }}"></label>
+  <label>Sexo
+    <select name="sexo">
+      <option value="M" {% if d and d.sexo == 'M' %}selected{% endif %}>Masculino</option>
+      <option value="F" {% if d and d.sexo == 'F' %}selected{% endif %}>Femenino</option>
+    </select></label>
+  <label>Fecha de nacimiento <input type="date" name="fecha_nacimiento" value="{{ d.fecha_nacimiento or '' if d else '' }}"></label>
+  <label>DNI <input name="dni" value="{{ d.dni if d else '' }}"></label>
+  <label>Licencia federativa <input name="licencia" value="{{ d.licencia if d else '' }}"></label>
+  <label>Club <input name="club" value="{{ d.club if d else '' }}"></label>
+  <label>Email <input type="email" name="email" value="{{ d.email if d else '' }}"></label>
+  <label>Teléfono <input name="telefono" value="{{ d.telefono if d else '' }}"></label>
+  <button>Guardar</button>
+</form>
+{% endblock %}

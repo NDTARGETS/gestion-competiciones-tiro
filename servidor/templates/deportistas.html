@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block contenido %}
+<h1>Deportistas</h1>
+<form method="get" class="fila">
+  <input name="buscar" value="{{ buscar }}" placeholder="Buscar por nombre, licencia o club">
+  <button>Buscar</button>
+  <a class="boton" href="/deportistas/nuevo">Nuevo deportista</a>
+</form>
+<table>
+<tr><th>Apellidos, nombre</th><th>Licencia</th><th>Club</th><th>Nacimiento</th><th>Sexo</th></tr>
+{% for d in deportistas %}
+<tr><td><a href="/deportistas/{{ d.id }}">{{ d.apellidos }}, {{ d.nombre }}</a></td><td>{{ d.licencia }}</td><td>{{ d.club }}</td><td>{{ d.fecha_nacimiento or '' }}</td><td>{{ d.sexo }}</td></tr>
+{% else %}
+<tr><td colspan="5">No hay deportistas.</td></tr>
+{% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block contenido %}
+<h1>Nueva competición</h1>
+<form method="post" action="/competiciones/guardar" class="formulario">
+  <label>Nombre <input name="nombre" required></label>
+  <label>Fecha de inicio <input type="date" name="fecha_inicio" required></label>
+  <label>Fecha de fin <input type="date" name="fecha_fin"></label>
+  <label>Lugar <input name="lugar"></label>
+  <label>Ámbito <select name="ambito">
+    <option value="social">Social</option><option value="local">Local</option>
+    <option value="provincial">Provincial</option><option value="autonomico">Autonómico</option>
+    <option value="nacional">Nacional</option></select></label>
+  <fieldset><legend>Modalidades</legend>
+  {% for m in modalidades %}
+    <label class="check"><input type="checkbox" name="modalidades" value="{{ m.id }}"> {{ m.nombre }} <small>({{ m.tipo }}, arma {{ m.arma }})</small></label>
+  {% endfor %}
+  </fieldset>
+  <label>Notas <textarea name="notas"></textarea></label>
+  <button>Crear competición</button>
+</form>
+{% endblock %}

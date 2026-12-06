@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block contenido %}
+<p>{% if i.entrada_id %}<a href="/entradas/{{ i.entrada_id }}">← Entrada {{ i.entrada }}</a>{% else %}<a href="/competiciones/{{ i.competicion_id }}">← Competición</a>{% endif %}</p>
+<h1>{{ i.apellidos }}, {{ i.nombre }}</h1>
+<p>{{ m.nombre }} · {{ i.categoria }}{% if i.puesto %} · Puesto {{ i.puesto }}{% endif %}
+ · {{ 'Décimas' if m.decimales else 'Enteros' }}, máximo {{ m.max_disparo|pts(m.decimales) }}</p>
+{% if guardado %}<p class="ok">Guardado.</p>{% endif %}
+{% for err in errores %}<p class="error">{{ err }}</p>{% endfor %}
+{% if i.estado == 'cerrada' %}<p class="aviso">La entrada está cerrada: las puntuaciones no se pueden cambiar.</p>{% endif %}
+<form method="post">
+<table class="tarjeta">
+{% set ps = m.disparos_por_serie %}
+{% for s in range((m.disparos + ps - 1) // ps) %}
+<tr><th>Serie {{ s + 1 }}</th>
+{% for k in range(ps) %}{% set n = s * ps + k + 1 %}{% if n <= m.disparos %}
+<td><input class="disparo" name="d{{ n }}" value="{{ valores.get(n, '') }}" inputmode="decimal" autocomplete="off" title="Disparo {{ n }}" {% if i.estado == 'cerrada' %}disabled{% endif %}>
+{% if m.interiores != 'ninguno' %}<label class="interior"><input type="checkbox" name="i{{ n }}" value="1" {% if n in marcados %}checked{% endif %} {% if i.estado == 'cerrada' %}disabled{% endif %}>{{ NOMBRE_INTERIOR[m.interiores] }}</label>{% endif %}</td>
+{% endif %}{% endfor %}
+<td class="num total">{{ res.series[s]|pts(m.decimales) }}</td></tr>
+{% endfor %}
+<tr><th colspan="{{ ps + 1 }}">Total</th><td class="num total">{{ res.total|pts(m.decimales) }}{% if m.interiores != 'ninguno' %} – {{ res.interiores }}{{ NOMBRE_INTERIOR[m.interiores] }}{% endif %}</td></tr>
+</table>
+{% if i.estado != 'cerrada' %}<button>Guardar puntuación</button>{% endif %}
+</form>
+<script>
+// Enter pasa al siguiente disparo en lugar de enviar el formulario.
+document.querySelectorAll('input.disparo').forEach((el, i, todos) => {
+  el.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' && i < todos.length - 1) { ev.preventDefault(); todos[i + 1].focus(); todos[i + 1].select(); }
+  });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block contenido %}
+<h1>{{ 'Editar' if m else 'Nueva' }} modalidad</h1>
+<form method="post" action="/modalidades/guardar" class="formulario">
+  {% if m %}<input type="hidden" name="id" value="{{ m.id }}">{% endif %}
+  <label>Código <input name="codigo" required value="{{ m.codigo if m else '' }}"></label>
+  <label>Nombre <input name="nombre" required value="{{ m.nombre if m else '' }}"></label>
+  <label>Tipo <select name="tipo">
+    <option value="aire" {% if m and m.tipo == 'aire' %}selected{% endif %}>Aire</option>
+    <option value="fuego" {% if m and m.tipo == 'fuego' %}selected{% endif %}>Fuego</option></select></label>
+  <label>Arma <select name="arma">
+    <option value="corta" {% if m and m.arma == 'corta' %}selected{% endif %}>Corta</option>
+    <option value="larga" {% if m and m.arma == 'larga' %}selected{% endif %}>Larga</option></select></label>
+  <label>Distancia (m) <input type="number" name="distancia_m" min="1" required value="{{ m.distancia_m if m else 10 }}"></label>
+  <label>Disparos de calificación <input type="number" name="disparos" min="1" required value="{{ m.disparos if m else 60 }}"></label>
+  <label>Disparos por serie <input type="number" name="disparos_por_serie" min="1" required value="{{ m.disparos_por_serie if m else 10 }}"></label>
+  <label>Puntuación <select name="decimales">
+    <option value="0" {% if m and not m.decimales %}selected{% endif %}>Enteros</option>
+    <option value="1" {% if m and m.decimales %}selected{% endif %}>Décimas</option></select></label>
+  <label>Valor máximo de un disparo <input type="number" step="0.1" name="max_disparo" required value="{{ m.max_disparo|pts(1) if m else 10 }}"></label>
+  <label>Interiores <select name="interiores">
+    {% for k, v in TIPOS_INTERIOR.items() %}<option value="{{ k }}" {% if m and m.interiores == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label>Desempate <select name="desempate">
+    {% for k, v in DESEMPATES.items() %}<option value="{{ k }}" {% if m and m.desempate == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label><input type="checkbox" name="tiene_final" value="1" {% if m and m.tiene_final %}checked{% endif %}> Tiene final</label>
+  <label><input type="checkbox" name="activa" value="1" {% if not m or m.activa %}checked{% endif %}> Activa</label>
+  <label>Notas <textarea name="notas">{{ m.notas if m else '' }}</textarea></label>
+  <button>Guardar</button>
+</form>
+{% endblock %}
