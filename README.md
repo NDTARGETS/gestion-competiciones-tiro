@@ -22,6 +22,9 @@ Se abre el navegador en `http://localhost:8765`. La base de datos se guarda en
 `competiciones_tiro.sqlite3` dentro de la carpeta del usuario (se puede cambiar con la variable
 `TIRO_DB`). Para hacer copia de seguridad basta con copiar ese fichero con el programa cerrado.
 
+La primera vez, Windows preguntará si permite que Python use la red: hay que marcar
+**Redes privadas** y aceptar, para que las tablets puedan conectarse.
+
 ## Cómo se usa
 
 1. **Deportistas**: alta con fecha de nacimiento y sexo; la categoría (normativa RFEDETO) se calcula sola.
@@ -32,6 +35,9 @@ Se abre el navegador en `http://localhost:8765`. La base de datos se guarda en
 5. **Puntuar**: disparo a disparo, marcando dieces interiores, X o V según la modalidad. Enter pasa
    al siguiente disparo. Cada corrección queda registrada. Una entrada cerrada no admite cambios.
 6. **Clasificación**: por modalidad y categoría, o general.
+7. **Tablets**: en la página *Tablets* aparece un QR para emparejar la app de puntuación. Cada
+   competición la puntúa una sola tablet a la vez; si hay varias competiciones a la vez, cada
+   tablet toma la suya. Desde el PC se puede liberar una competición para pasarla a otra tablet.
 
 ## Reglas de puntuación
 

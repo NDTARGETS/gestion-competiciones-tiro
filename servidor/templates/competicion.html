@@ -4,6 +4,13 @@
 <h1>{{ c.nombre }}</h1>
 <p>{{ c.fecha_inicio }}{% if c.fecha_fin != c.fecha_inicio %} a {{ c.fecha_fin }}{% endif %} · {{ c.lugar }} · {{ c.ambito }}</p>
 <p><a class="boton" href="/competiciones/{{ c.id }}/clasificacion">Clasificación</a></p>
+{% if c.tablet %}
+<form method="post" action="/competiciones/{{ c.id }}/liberar" class="fila">
+  <span>Puntuando desde <strong>{{ c.tablet }}</strong>.</span>
+  <input type="hidden" name="volver" value="/competiciones/{{ c.id }}">
+  <button class="enlace" onclick="return confirm('Si liberas la competición, lo que esa tablet no haya enviado será rechazado. ¿Seguir?')">Liberar</button>
+</form>
+{% endif %}
 
 <h2>Modalidades</h2>
 <p>{% for m in modalidades %}<span class="etiqueta">{{ m.nombre }}</span> {% else %}Ninguna{% endfor %}</p>

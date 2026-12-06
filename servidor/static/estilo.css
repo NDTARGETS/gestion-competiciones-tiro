@@ -31,3 +31,6 @@ fieldset { border: 1px solid #c4cad2; border-radius: 6px; display: grid; gap: .3
 table.tarjeta td { text-align: center; }
 input.disparo { width: 4.2rem; text-align: center; font-size: 1.1rem; }
 label.interior { display: block; font-size: .75rem; color: #4b5563; }
+.emparejar { display: flex; gap: 2rem; align-items: flex-start; background: #fff; padding: 1rem; border-radius: 8px; }
+.emparejar h2 { margin-top: 0; }
+code { background: #eef1f5; padding: .1rem .35rem; border-radius: 4px; }

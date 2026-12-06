@@ -102,6 +102,25 @@ CREATE TABLE IF NOT EXISTS disparo (
     UNIQUE (inscripcion_id, numero)
 );
 
+-- Configuración general (clave para emparejar tablets, etc.)
+CREATE TABLE IF NOT EXISTS config (
+    clave TEXT PRIMARY KEY,
+    valor TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tablet (
+    id TEXT PRIMARY KEY,
+    nombre TEXT NOT NULL,
+    ultima_conexion TEXT
+);
+
+-- Operaciones ya recibidas de las tablets: reenviar la misma no duplica nada.
+CREATE TABLE IF NOT EXISTS sync_op (
+    op_id TEXT PRIMARY KEY,
+    tablet_id TEXT NOT NULL,
+    momento TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now'))
+);
+
 -- Registro de correcciones, útil para reclamaciones.
 CREATE TABLE IF NOT EXISTS disparo_historial (
     id INTEGER PRIMARY KEY,
@@ -130,11 +149,22 @@ def conectar(ruta: str | Path | None = None) -> sqlite3.Connection:
     return con
 
 
+def _columnas(con, tabla):
+    return {f["name"] for f in con.execute(f"PRAGMA table_info({tabla})")}
+
+
 def inicializar(con: sqlite3.Connection) -> None:
-    """Crea las tablas y precarga las modalidades si la base está vacía."""
+    """Crea las tablas, aplica cambios de versión y precarga las modalidades."""
+    import secrets
+
     from .modalidades import MODALIDADES
 
     con.executescript(ESQUEMA)
+    # Una competición solo la puntúa una tablet a la vez.
+    if "tablet_id" not in _columnas(con, "competicion"):
+        con.execute("ALTER TABLE competicion ADD COLUMN tablet_id TEXT REFERENCES tablet(id)")
+    con.execute("INSERT OR IGNORE INTO config VALUES ('clave_tablets', ?)",
+                (secrets.token_urlsafe(9),))
     if con.execute("SELECT COUNT(*) FROM modalidad").fetchone()[0] == 0:
         columnas = list(MODALIDADES[0].keys())
         con.executemany(

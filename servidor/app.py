@@ -7,7 +7,12 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, reglas, servicio
+import secrets
+import socket
+
+import segno
+
+from . import api, db, reglas, servicio
 
 BASE = Path(__file__).parent
 TIPOS_INTERIOR = {"ninguno": "Ninguno", "diez": "Dieces interiores", "x": "X", "v": "V"}
@@ -24,6 +29,7 @@ def crear_app(ruta_db=None) -> FastAPI:
     app = FastAPI(title="Gestión de competiciones de tiro")
     app.state.con = con
     app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+    app.include_router(api.crear_router(con))
     plantillas = Jinja2Templates(directory=BASE / "templates")
     plantillas.env.filters["pts"] = lambda d, dec=False: reglas.formatear(d, bool(dec))
     plantillas.env.globals.update(NOMBRE_INTERIOR=reglas.NOMBRE_INTERIOR,
@@ -136,7 +142,8 @@ def crear_app(ruta_db=None) -> FastAPI:
 
     @app.get("/competiciones/{cid}", response_class=HTMLResponse)
     def competicion(request: Request, cid: int, error: str = ""):
-        comp = uno("SELECT * FROM competicion WHERE id = ?", cid)
+        comp = uno("SELECT c.*, t.nombre AS tablet FROM competicion c "
+                   "LEFT JOIN tablet t ON t.id = c.tablet_id WHERE c.id = ?", cid)
         mods = q("SELECT m.* FROM modalidad m JOIN competicion_modalidad cm ON cm.modalidad_id = m.id "
                  "WHERE cm.competicion_id = ? ORDER BY m.nombre", cid)
         inscs = q("SELECT i.*, d.nombre, d.apellidos, d.club, m.nombre AS modalidad, "
@@ -283,4 +290,42 @@ def crear_app(ruta_db=None) -> FastAPI:
                     bloques.append((m, "General", res))
         return ver(request, "clasificacion.html", c=c, bloques=bloques, por_categoria=por_categoria)
 
+    # ---------- Tablets ----------
+    @app.get("/tablets", response_class=HTMLResponse)
+    def tablets(request: Request):
+        clave = uno("SELECT valor FROM config WHERE clave = 'clave_tablets'")[0]
+        puerto = request.url.port or 80
+        url = f"http://{ip_local()}:{puerto}"
+        qr = segno.make(f'{{"url":"{url}","clave":"{clave}"}}', error="m")
+        comps = q("SELECT c.id, c.nombre, c.fecha_inicio, t.nombre AS tablet, t.ultima_conexion "
+                  "FROM competicion c JOIN tablet t ON t.id = c.tablet_id ORDER BY c.fecha_inicio DESC")
+        lista = q("SELECT * FROM tablet ORDER BY ultima_conexion DESC")
+        return ver(request, "tablets.html", url=url, clave=clave, competiciones=comps, tablets=lista,
+                   qr=qr.svg_inline(scale=6, dark="#1d2430"))
+
+    @app.post("/tablets/nueva-clave")
+    def nueva_clave():
+        con.execute("UPDATE config SET valor = ? WHERE clave = 'clave_tablets'", (secrets.token_urlsafe(9),))
+        con.execute("UPDATE competicion SET tablet_id = NULL")
+        con.commit()
+        return ir("/tablets")
+
+    @app.post("/competiciones/{cid}/liberar")
+    def liberar(cid: int, volver: str = Form("/tablets")):
+        con.execute("UPDATE competicion SET tablet_id = NULL WHERE id = ?", (cid,))
+        con.commit()
+        return ir(volver if volver.startswith("/") else "/tablets")
+
     return app
+
+
+def ip_local() -> str:
+    """IP del PC en la red local (la que deben usar las tablets)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))  # no envía nada; solo elige la interfaz
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()

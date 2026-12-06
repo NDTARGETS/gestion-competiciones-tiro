@@ -44,6 +44,10 @@ def guardar_disparo(con, inscripcion_id: int, numero: int, decimas: int | None,
     if decimas is not None:
         if decimas < 0 or decimas > mod["max_disparo"]:
             raise Error(f"Disparo {numero}: valor fuera de rango")
+        if not mod["decimales"] and decimas % 10:
+            raise Error(f"Disparo {numero}: esta modalidad se puntúa sin decimales")
+        if mod["decimales"] and 0 < decimas < 10:
+            raise Error(f"Disparo {numero}: con decimales el mínimo es 1.0 (o 0)")
         if interior and not reglas.interior_permitido(decimas, mod["interiores"], mod["max_disparo"]):
             raise Error(f"Disparo {numero}: solo un disparo del valor máximo puede ser interior")
     previo = con.execute(

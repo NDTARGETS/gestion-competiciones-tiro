@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block contenido %}
+<h1>Tablets</h1>
+<div class="emparejar">
+  <div>{{ qr|safe }}</div>
+  <div>
+    <h2>Conectar una tablet</h2>
+    <ol>
+      <li>Conecta la tablet a la wifi del club.</li>
+      <li>Abre la app de puntuación y pulsa <em>Escanear QR del PC</em>.</li>
+      <li>Si no puedes escanear, escribe a mano:<br>
+        Dirección: <code>{{ url }}</code><br>Clave: <code>{{ clave }}</code></li>
+    </ol>
+    <form method="post" action="/tablets/nueva-clave" onsubmit="return confirm('Todas las tablets tendrán que volver a escanear el QR. ¿Seguir?')">
+      <button class="enlace">Cambiar la clave</button>
+    </form>
+  </div>
+</div>
+
+<h2>Competiciones que se están puntuando</h2>
+<table>
+<tr><th>Competición</th><th>Tablet</th><th>Última conexión</th><th></th></tr>
+{% for c in competiciones %}
+<tr><td><a href="/competiciones/{{ c.id }}">{{ c.nombre }}</a></td><td>{{ c.tablet }}</td><td>{{ c.ultima_conexion or '' }}</td>
+<td><form method="post" action="/competiciones/{{ c.id }}/liberar" onsubmit="return confirm('Lo que esa tablet no haya enviado será rechazado. ¿Liberar?')"><button class="enlace">Liberar</button></form></td></tr>
+{% else %}
+<tr><td colspan="4">Ninguna competición está asignada a una tablet.</td></tr>
+{% endfor %}
+</table>
+
+<h2>Tablets conocidas</h2>
+<table>
+<tr><th>Nombre</th><th>Última conexión</th></tr>
+{% for t in tablets %}<tr><td>{{ t.nombre }}</td><td>{{ t.ultima_conexion or '' }}</td></tr>
+{% else %}<tr><td colspan="2">Todavía no se ha conectado ninguna.</td></tr>{% endfor %}
+</table>
+{% endblock %}
