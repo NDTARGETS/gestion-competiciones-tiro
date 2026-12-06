@@ -18,7 +18,7 @@
 {% endif %}{% endfor %}
 <td class="num total">{{ res.series[s]|pts(m.decimales) }}</td></tr>
 {% endfor %}
-<tr><th colspan="{{ ps + 1 }}">Total</th><td class="num total">{{ res.total|pts(m.decimales) }}{% if m.interiores != 'ninguno' %} – {{ res.interiores }}{{ NOMBRE_INTERIOR[m.interiores] }}{% endif %}</td></tr>
+<tr><th colspan="{{ ps + 1 }}">Total</th><td class="num total">{{ res.total|pts(m.decimales) }}{% if m.interiores != 'ninguno' %} – {{ res.interiores }} × {{ NOMBRE_INTERIOR[m.interiores] }}{% endif %}</td></tr>
 </table>
 {% if i.estado != 'cerrada' %}<button>Guardar puntuación</button>{% endif %}
 </form>
