@@ -158,3 +158,29 @@ def test_acta_sin_inscripciones(cli):
     r = cli.post("/competiciones/guardar", data={"nombre": "Vacía", "fecha_inicio": "2026-12-13"}, follow_redirects=False)
     cid = r.headers["location"].rsplit("/", 1)[1]
     assert cli.get(f"/competiciones/{cid}/acta.pdf").content.startswith(b"%PDF")
+
+
+def test_pantalla_de_campo(cli):
+    con, cid, pa, ca = _preparar(cli)
+    r = cli.post(f"/competiciones/{cid}/entradas", data={"hora_inicio": "10:00"}, follow_redirects=False)
+    eid = int(r.headers["location"].rsplit("/", 1)[1])
+    ins = [f[0] for f in con.execute("SELECT id FROM inscripcion ORDER BY id")]
+    for puesto, i in enumerate(ins, start=1):
+        cli.post(f"/entradas/{eid}/asignar", data={"puesto": puesto, "inscripcion_id": i})
+    # Ana pistola: 13 disparos -> está en la serie 2, último disparo el 13
+    cli.post(f"/inscripciones/{ins[0]}/puntuar", data={f"d{n}": "9" for n in range(1, 14)} | {"d13": "10", "i13": "1"})
+    assert cli.get(f"/competiciones/{cid}/pantalla").status_code == 200
+
+    d = cli.get(f"/competiciones/{cid}/pantalla/datos").json()
+    assert d["entradas"] == []  # la entrada aún está preparada
+    cli.post(f"/entradas/{eid}/estado", data={"estado": "en_curso", "hora_inicio": "10:00"})
+    d = cli.get(f"/competiciones/{cid}/pantalla/datos").json()
+    p = d["entradas"][0]["puestos"][0]
+    assert p["serie"] == 2 and p["total"] == "118" and p["interiores"] == 1 and p["hechos"] == 13
+    assert [x["valor"] for x in p["disparos_serie"]][:4] == ["9", "9", "10", ""]
+    assert p["disparos_serie"][2]["ultimo"] and p["disparos_serie"][2]["interior"]
+    assert p["total_serie"] == "28"
+    vacio = d["entradas"][0]["puestos"][1]
+    assert vacio["serie"] == 1 and vacio["total"] == "0"
+    bloque = next(b for b in d["clasificaciones"] if b["modalidad"] == "Pistola aire 10 m" and b["categoria"] == "Dama")
+    assert bloque["filas"][0]["total"] == "118"

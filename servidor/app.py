@@ -286,6 +286,16 @@ def crear_app(ruta_db=None) -> FastAPI:
         bloques = servicio.bloques_clasificacion(con, cid, bool(por_categoria))
         return ver(request, "clasificacion.html", c=c, bloques=bloques, por_categoria=por_categoria)
 
+    # ---------- Pantalla de campo ----------
+    @app.get("/competiciones/{cid}/pantalla", response_class=HTMLResponse)
+    def pantalla(request: Request, cid: int, por_categoria: int = 1):
+        c = uno("SELECT * FROM competicion WHERE id = ?", cid)
+        return ver(request, "pantalla.html", c=c, por_categoria=por_categoria)
+
+    @app.get("/competiciones/{cid}/pantalla/datos")
+    def pantalla_datos(cid: int, por_categoria: int = 1):
+        return servicio.datos_pantalla(con, cid, bool(por_categoria))
+
     # ---------- Acta y exportación ----------
     def nombre_fichero(cid, ext):
         nombre = uno("SELECT nombre FROM competicion WHERE id = ?", cid)[0]

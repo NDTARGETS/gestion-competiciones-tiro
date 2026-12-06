@@ -155,3 +155,52 @@ def bloques_clasificacion(con, competicion_id: int, por_categoria: bool = True):
             if res:
                 bloques.append((m, "General", res))
     return bloques
+
+
+def datos_pantalla(con, competicion_id: int, por_categoria: bool = True) -> dict:
+    """Datos de la pantalla de campo: puestos de las entradas en curso y clasificación parcial."""
+    c = con.execute("SELECT nombre FROM competicion WHERE id = ?", (competicion_id,)).fetchone()
+    mods = {m["id"]: m for m in con.execute(
+        "SELECT m.* FROM modalidad m JOIN competicion_modalidad cm ON cm.modalidad_id = m.id "
+        "WHERE cm.competicion_id = ?", (competicion_id,))}
+    entradas = []
+    for e in con.execute("SELECT * FROM entrada WHERE competicion_id = ? AND estado = 'en_curso' "
+                         "ORDER BY numero", (competicion_id,)).fetchall():
+        puestos = []
+        for p in con.execute(
+                "SELECT a.puesto, i.id, i.modalidad_id, i.categoria, d.nombre, d.apellidos, d.club "
+                "FROM asignacion a JOIN inscripcion i ON i.id = a.inscripcion_id "
+                "JOIN deportista d ON d.id = i.deportista_id WHERE a.entrada_id = ? ORDER BY a.puesto",
+                (e["id"],)).fetchall():
+            m = mods[p["modalidad_id"]]
+            dec, ps = bool(m["decimales"]), m["disparos_por_serie"]
+            dsp = disparos(con, p["id"])
+            ultimo = max(dsp) if dsp else 0
+            serie = (ultimo - 1) // ps if ultimo else 0
+            numeros = range(serie * ps + 1, min((serie + 1) * ps, m["disparos"]) + 1)
+            puestos.append({
+                "puesto": p["puesto"], "deportista": f"{p['apellidos']}, {p['nombre']}", "club": p["club"],
+                "modalidad": m["nombre"], "categoria": p["categoria"],
+                "serie": serie + 1, "series": (m["disparos"] + ps - 1) // ps,
+                "disparos_serie": [
+                    {"valor": reglas.formatear(dsp[n][0], dec) if n in dsp else "",
+                     "interior": bool(dsp[n][1]) if n in dsp else False,
+                     "ultimo": n == ultimo} for n in numeros],
+                "total_serie": reglas.formatear(sum(dsp[n][0] for n in numeros if n in dsp), dec),
+                "total": reglas.formatear(sum(v[0] for v in dsp.values()), dec),
+                "interiores": sum(v[1] for v in dsp.values()),
+                "nombre_interior": reglas.NOMBRE_INTERIOR[m["interiores"]],
+                "hechos": len(dsp), "disparos": m["disparos"],
+            })
+        entradas.append({"numero": e["numero"], "hora_inicio": e["hora_inicio"], "puestos": puestos})
+    clasificaciones = []
+    for m, cat, filas in bloques_clasificacion(con, competicion_id, por_categoria):
+        dec = bool(m["decimales"])
+        clasificaciones.append({
+            "modalidad": m["nombre"], "categoria": cat,
+            "nombre_interior": reglas.NOMBRE_INTERIOR[m["interiores"]],
+            "filas": [{"puesto": r.puesto, "deportista": r.nombre, "club": r.club,
+                       "total": reglas.formatear(r.total, dec), "interiores": r.interiores,
+                       "hechos": sum(1 for _ in disparos(con, r.inscripcion_id)), "disparos": m["disparos"]}
+                      for r in filas]})
+    return {"competicion": c["nombre"], "entradas": entradas, "clasificaciones": clasificaciones}

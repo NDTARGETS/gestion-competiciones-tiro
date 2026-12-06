@@ -41,7 +41,11 @@ La primera vez, Windows preguntará si permite que Python use la red: hay que ma
      imprimir o guardar.
    - **Exportar CSV**: abre directamente en Excel (separado por `;`, decimales con coma). Hay una
      versión con cada disparo (los interiores van marcados con `*`).
-7. **Tablets**: en la página *Tablets* aparece un QR para emparejar la app de puntuación. Cada
+7. **Pantalla de campo**: botón en la competición. Se abre en una pestaña nueva para ponerla a
+   pantalla completa (F11) en una tele o monitor. Muestra cada puesto de las entradas *en curso* con su
+   serie actual disparo a disparo y el total, y abajo la clasificación provisional, que va pasando
+   páginas si hay muchas modalidades o categorías. Se actualiza sola cada 3 segundos.
+8. **Tablets**: en la página *Tablets* aparece un QR para emparejar la app de puntuación. Cada
    competición la puntúa una sola tablet a la vez; si hay varias competiciones a la vez, cada
    tablet toma la suya. Desde el PC se puede liberar una competición para pasarla a otra tablet.
 

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ c.nombre }} · Pantalla de campo</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0f1a2b; color: #f1f4f8; font-family: system-ui, "Segoe UI", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 1rem; padding: .6vh 1.5vw; background: #1f3a5f; }
+  header img { height: 5vh; }
+  header h1 { margin: 0; font-size: 2.8vh; flex: 1; }
+  header .info { font-size: 1.9vh; color: #b9c8dc; text-align: right; }
+  #puestos { flex: 1 1 58%; overflow: hidden; padding: 1vh 1.5vw; display: grid; gap: .8vh 1vw;
+             grid-template-columns: repeat(var(--cols, 2), 1fr); align-content: start; }
+  .puesto { background: #18263d; border-radius: 8px; padding: .8vh 1vw; display: grid;
+            grid-template-columns: 4.2vh 1fr auto; gap: .3vh .8vw; align-items: center; }
+  .puesto .num { font-size: 4.2vh; font-weight: 800; color: #ffcc33; text-align: center; grid-row: span 2; }
+  .puesto .nombre { font-size: 2.2vh; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .puesto .sub { font-size: 1.5vh; color: #9fb0c6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .puesto .total { font-size: 3.6vh; font-weight: 800; text-align: right; grid-row: span 2; line-height: 1; }
+  .puesto .total small { display: block; font-size: 1.4vh; font-weight: 500; color: #9fb0c6; margin-top: .3vh; }
+  .serie { grid-column: 1 / -1; display: flex; gap: .4vw; align-items: center; }
+  .serie .etq { font-size: 1.5vh; color: #9fb0c6; width: 3.2vw; }
+  .tiro { flex: 1; text-align: center; font-size: 2.2vh; font-weight: 700; background: #22344f; border-radius: 4px; padding: .35vh 0; min-height: 3.2vh; }
+  .tiro.int { background: #1d6b3a; }
+  .tiro.ultimo { outline: 3px solid #ffcc33; }
+  .serie .ts { width: 4.5vw; text-align: right; font-size: 2.2vh; font-weight: 800; color: #ffcc33; }
+  .vacio { grid-column: 1 / -1; font-size: 2.4vh; color: #9fb0c6; padding: 4vh 0; text-align: center; }
+  #clasif { flex: 0 0 38%; background: #0b1422; border-top: 3px solid #ffcc33; padding: 1vh 1.5vw; overflow: hidden; }
+  #clasif h2 { margin: 0 0 .6vh; font-size: 2vh; color: #ffcc33; text-transform: uppercase; letter-spacing: .05em; display: flex; justify-content: space-between; }
+  #bloques { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5vw; }
+  .bloque h3 { margin: 0 0 .4vh; font-size: 1.9vh; color: #dfe7f1; }
+  .bloque table { width: 100%; border-collapse: collapse; font-size: 1.75vh; }
+  .bloque td { padding: .25vh .4vw; border-bottom: 1px solid #1c2a40; white-space: nowrap; }
+  .bloque td.p { width: 2.4vw; text-align: right; color: #ffcc33; font-weight: 700; }
+  .bloque td.n { overflow: hidden; text-overflow: ellipsis; max-width: 16vw; }
+  .bloque td.t { text-align: right; font-weight: 800; }
+  .bloque td.i { text-align: right; color: #8fd19e; width: 3vw; }
+  .bloque td.h { text-align: right; color: #6f8099; font-size: 1.4vh; width: 4vw; }
+  footer { position: fixed; right: 1vw; bottom: .5vh; font-size: 1.2vh; color: #51627a; }
+  #aviso { position: fixed; left: 50%; top: 1vh; transform: translateX(-50%); background: #9a5b00; padding: .4vh 1vw; border-radius: 4px; font-size: 1.6vh; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/static/ndtargets.png" alt="NDTargets">
+  {% if club_logo %}<img src="/logo-club" alt="">{% endif %}
+  <h1>{{ c.nombre }}</h1>
+  <div class="info"><span id="entradas"></span><br><span id="reloj"></span></div>
+</header>
+<section id="puestos"></section>
+<section id="clasif"><h2><span>Clasificación provisional</span><span id="pagina"></span></h2><div id="bloques"></div></section>
+<div id="aviso">Sin conexión con el programa: reintentando…</div>
+<footer>NDT Match Manager · by NDTargets · Pulsa F11 para pantalla completa</footer>
+<script>
+const URL_DATOS = "/competiciones/{{ c.id }}/pantalla/datos?por_categoria={{ por_categoria }}";
+const POR_PAGINA = 3, SEG_PAGINA = 10;
+let datos = null, pagina = 0;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+function pintarPuestos() {
+  const cont = document.getElementById("puestos");
+  const puestos = datos.entradas.flatMap(e => e.puestos);
+  document.getElementById("entradas").textContent = datos.entradas.length
+    ? "Entrada " + datos.entradas.map(e => e.numero + (e.hora_inicio ? " (" + e.hora_inicio + ")" : "")).join(", ")
+    : "";
+  cont.style.setProperty("--cols", puestos.length > 12 ? 4 : puestos.length > 4 ? 3 : 2);
+  if (!puestos.length) { cont.innerHTML = '<div class="vacio">No hay ninguna entrada en curso.</div>'; return; }
+  cont.innerHTML = puestos.map(p => `
+    <div class="puesto">
+      <div class="num">${p.puesto}</div>
+      <div><div class="nombre">${esc(p.deportista)}</div>
+        <div class="sub">${esc(p.modalidad)} · ${esc(p.categoria)}${p.club ? " · " + esc(p.club) : ""}</div></div>
+      <div class="total">${p.total}<small>${p.nombre_interior ? p.interiores + " " + esc(p.nombre_interior) + " · " : ""}${p.hechos}/${p.disparos}</small></div>
+      <div class="serie"><span class="etq">S${p.serie}</span>
+        ${p.disparos_serie.map(d => `<span class="tiro${d.interior ? " int" : ""}${d.ultimo ? " ultimo" : ""}">${esc(d.valor)}${d.interior ? "*" : ""}</span>`).join("")}
+        <span class="ts">${p.total_serie}</span></div>
+    </div>`).join("");
+}
+
+function pintarClasif() {
+  const bloques = datos.clasificaciones.filter(b => b.filas.some(f => f.hechos > 0));
+  const paginas = Math.max(1, Math.ceil(bloques.length / POR_PAGINA));
+  pagina = pagina % paginas;
+  document.getElementById("pagina").textContent = paginas > 1 ? (pagina + 1) + " / " + paginas : "";
+  const max = Math.max(3, Math.floor((document.getElementById("clasif").clientHeight - 60) / (window.innerHeight * 0.026)) - 1);
+  document.getElementById("bloques").innerHTML = bloques.length ? bloques.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(b => `
+    <div class="bloque"><h3>${esc(b.modalidad)} · ${esc(b.categoria)}</h3><table>
+      ${b.filas.slice(0, max).map(f => `<tr><td class="p">${f.puesto}</td><td class="n">${esc(f.deportista)}</td>
+        <td class="t">${f.total}</td>${b.nombre_interior ? `<td class="i">${f.interiores}</td>` : ""}
+        <td class="h">${f.hechos < f.disparos ? f.hechos + "/" + f.disparos : ""}</td></tr>`).join("")}
+    </table></div>`).join("") : '<div class="vacio">Todavía no hay puntuaciones.</div>';
+}
+
+async function cargar() {
+  try {
+    const r = await fetch(URL_DATOS, {cache: "no-store"});
+    if (!r.ok) throw new Error(r.status);
+    datos = await r.json();
+    document.getElementById("aviso").style.display = "none";
+    pintarPuestos(); pintarClasif();
+  } catch (e) {
+    document.getElementById("aviso").style.display = "block";
+  }
+}
+setInterval(() => { pagina++; if (datos) pintarClasif(); }, SEG_PAGINA * 1000);
+setInterval(cargar, 3000);
+setInterval(() => document.getElementById("reloj").textContent = new Date().toLocaleTimeString("es-ES"), 1000);
+cargar();
+</script>
+</body>
+</html>
