@@ -65,6 +65,14 @@ def crear_router(con) -> APIRouter:
     def hola(t: Tablet = Depends(tablet)):
         return {"servidor": "competiciones-tiro", "version_api": VERSION_API, "tablet": t.nombre}
 
+    @r.get("/club")
+    def club(t: Tablet = Depends(tablet)):
+        """Nombre y logo del club (el logo solo en formatos que la tablet sabe pintar)."""
+        cfg = dict(con.execute("SELECT clave, valor FROM config").fetchall())
+        tipo = cfg.get("club_logo_tipo", "")
+        logo = cfg.get("club_logo") if tipo in ("image/png", "image/jpeg", "image/webp") else None
+        return {"nombre": cfg.get("club_nombre", ""), "logo": logo}
+
     @r.get("/competiciones")
     def competiciones(t: Tablet = Depends(tablet)):
         filas = con.execute(

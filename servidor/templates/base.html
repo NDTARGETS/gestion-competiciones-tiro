@@ -5,18 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titulo %}Competiciones de tiro{% endblock %}</title>
 <link rel="stylesheet" href="/static/estilo.css">
+<link rel="icon" type="image/png" href="/static/favicon.png">
 </head>
 <body>
 <nav>
-  <strong>Competiciones de tiro</strong>
+  {% if club_logo %}<img class="logo" src="/logo-club" alt="">{% endif %}
+  <strong>{{ club_nombre or 'Competiciones de tiro' }}</strong>
   <a href="/">Competiciones</a>
   <a href="/deportistas">Deportistas</a>
   <a href="/modalidades">Modalidades</a>
   <a href="/tablets">Tablets</a>
+  <a href="/configuracion">Configuración</a>
 </nav>
 <main>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 {% block contenido %}{% endblock %}
 </main>
+<footer><img src="/static/ndtargets.png" alt="NDTargets"> by NDTargets</footer>
 </body>
 </html>

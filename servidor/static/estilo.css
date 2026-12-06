@@ -34,3 +34,6 @@ label.interior { display: block; font-size: .75rem; color: #4b5563; }
 .emparejar { display: flex; gap: 2rem; align-items: flex-start; background: #fff; padding: 1rem; border-radius: 8px; }
 .emparejar h2 { margin-top: 0; }
 code { background: #eef1f5; padding: .1rem .35rem; border-radius: 4px; }
+nav img.logo { height: 36px; width: auto; background: #fff; border-radius: 4px; padding: 2px; }
+footer { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 1.5rem; color: #6b7380; font-size: .9rem; }
+footer img { height: 32px; }

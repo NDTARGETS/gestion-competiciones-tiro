@@ -106,7 +106,8 @@ class PuntuacionViewModel(app: Application) : AndroidViewModel(app) {
         if (!u.startsWith("http://") && !u.startsWith("https://")) u = "http://$u"
         cambiar(estado.copy(url = u.trimEnd('/'), clave = clave.trim(), tabletNombre = nombre.trim().ifBlank { "Tablet" }))
         conPc { api ->
-            withContext(Dispatchers.IO) { api.hola() }
+            val (club, logo) = withContext(Dispatchers.IO) { api.hola(); api.club() }
+            cambiar(estado.copy(clubNombre = club, clubLogo = logo))
             mensaje = "Conectada con el PC"
             pantalla = if (estado.paquete != null) Pantalla.Entradas else Pantalla.Competiciones
             if (estado.paquete == null) cargarCompeticiones()
@@ -116,7 +117,9 @@ class PuntuacionViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Competiciones ----------
 
     fun cargarCompeticiones() = conPc { api ->
-        remotas = withContext(Dispatchers.IO) { api.competiciones() }
+        val (lista, club) = withContext(Dispatchers.IO) { api.competiciones() to runCatching { api.club() }.getOrNull() }
+        remotas = lista
+        if (club != null) cambiar(estado.copy(clubNombre = club.first, clubLogo = club.second))
     }
 
     fun elegir(cid: Int) {

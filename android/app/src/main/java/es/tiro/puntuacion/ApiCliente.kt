@@ -56,6 +56,12 @@ class ApiCliente(
 
     fun hola() { llamar("GET", "/api/hola") }
 
+    /** Nombre del club y logo en base64 (o null). */
+    fun club(): Pair<String, String?> {
+        val o = JSONObject(llamar("GET", "/api/club"))
+        return o.optString("nombre", "") to (if (o.isNull("logo")) null else o.optString("logo"))
+    }
+
     fun competiciones(): List<CompeticionRemota> {
         val a = JSONArray(llamar("GET", "/api/competiciones"))
         return (0 until a.length()).map { i ->

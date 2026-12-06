@@ -99,3 +99,21 @@ def test_paginas_cargan(cli):
     for url in ["/", "/deportistas", "/deportistas/nuevo", "/deportistas/1", "/modalidades",
                 "/modalidades/nueva", "/modalidades/1", "/competiciones/nueva", "/competiciones/1"]:
         assert cli.get(url).status_code == 200, url
+
+
+PNG_1x1 = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                        "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082")
+
+
+def test_configuracion_club(cli):
+    assert cli.get("/logo-club").status_code == 404
+    cli.post("/configuracion", data={"club_nombre": "Club de Tiro Ejemplo"},
+             files={"logo": ("logo.png", PNG_1x1, "image/png")})
+    r = cli.get("/")
+    assert "Club de Tiro Ejemplo" in r.text and 'src="/logo-club"' in r.text
+    r = cli.get("/logo-club")
+    assert r.status_code == 200 and r.content == PNG_1x1 and r.headers["content-type"] == "image/png"
+    r = cli.post("/configuracion", data={"club_nombre": "X"}, files={"logo": ("a.txt", b"hola", "text/plain")})
+    assert "PNG" in r.text
+    cli.post("/configuracion", data={"club_nombre": "X", "quitar_logo": "1"})
+    assert cli.get("/logo-club").status_code == 404

@@ -102,6 +102,8 @@ data class Estado(
     val paquete: Paquete? = null,
     val cola: List<Operacion> = emptyList(),
     val rechazadas: List<Rechazo> = emptyList(),
+    val clubNombre: String = "",
+    val clubLogo: String? = null,   // imagen en base64
 ) {
     val emparejada get() = !url.isNullOrBlank() && !clave.isNullOrBlank()
 }
@@ -174,6 +176,7 @@ object Json {
     fun estado(e: Estado): JSONObject = JSONObject()
         .put("url", e.url ?: JSONObject.NULL).put("clave", e.clave ?: JSONObject.NULL)
         .put("tablet_id", e.tabletId).put("tablet_nombre", e.tabletNombre)
+        .put("club_nombre", e.clubNombre).put("club_logo", e.clubLogo ?: JSONObject.NULL)
         .put("paquete", e.paquete?.let { paquete(it) } ?: JSONObject.NULL)
         .put("cola", JSONArray(e.cola.map { operacion(it) }))
         .put("rechazadas", JSONArray(e.rechazadas.map {
@@ -185,6 +188,8 @@ object Json {
         clave = o.optString("clave").takeUnless { o.isNull("clave") || it.isBlank() },
         tabletId = o.getString("tablet_id"),
         tabletNombre = o.optString("tablet_nombre", "Tablet"),
+        clubNombre = o.optString("club_nombre", ""),
+        clubLogo = if (o.isNull("club_logo")) null else o.optString("club_logo").ifBlank { null },
         paquete = if (o.isNull("paquete")) null else paquete(o.getJSONObject("paquete")),
         cola = o.getJSONArray("cola").objetos().map { operacion(it) },
         rechazadas = o.getJSONArray("rechazadas").objetos().map {

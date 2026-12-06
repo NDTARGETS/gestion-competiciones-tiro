@@ -2,11 +2,12 @@
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+import base64
 import secrets
 import socket
 
@@ -35,7 +36,13 @@ def crear_app(ruta_db=None) -> FastAPI:
     plantillas.env.globals.update(NOMBRE_INTERIOR=reglas.NOMBRE_INTERIOR,
                                   TIPOS_INTERIOR=TIPOS_INTERIOR, DESEMPATES=DESEMPATES)
 
+    def cfg(clave, defecto=""):
+        fila = con.execute("SELECT valor FROM config WHERE clave = ?", (clave,)).fetchone()
+        return fila[0] if fila else defecto
+
     def ver(request, plantilla, **ctx):
+        ctx.setdefault("club_nombre", cfg("club_nombre"))
+        ctx.setdefault("club_logo", bool(cfg("club_logo")))
         return plantillas.TemplateResponse(request, plantilla, ctx)
 
     def ir(url):
@@ -289,6 +296,38 @@ def crear_app(ruta_db=None) -> FastAPI:
                 if res:
                     bloques.append((m, "General", res))
         return ver(request, "clasificacion.html", c=c, bloques=bloques, por_categoria=por_categoria)
+
+    # ---------- Configuración del club ----------
+    TIPOS_LOGO = {"image/png", "image/jpeg", "image/svg+xml", "image/webp"}
+
+    @app.get("/configuracion", response_class=HTMLResponse)
+    def configuracion(request: Request, error: str = ""):
+        return ver(request, "configuracion.html", error=error)
+
+    @app.post("/configuracion")
+    async def configuracion_guardar(club_nombre: str = Form(""), quitar_logo: int = Form(0),
+                                    logo: UploadFile | None = File(None)):
+        con.execute("INSERT OR REPLACE INTO config VALUES ('club_nombre', ?)", (club_nombre.strip(),))
+        if quitar_logo:
+            con.execute("DELETE FROM config WHERE clave IN ('club_logo', 'club_logo_tipo')")
+        elif logo is not None and logo.filename:
+            datos = await logo.read()
+            if logo.content_type not in TIPOS_LOGO:
+                return ir("/configuracion?error=" + quote("El logo debe ser PNG, JPG, SVG o WebP"))
+            if len(datos) > 2_000_000:
+                return ir("/configuracion?error=" + quote("El logo no puede pasar de 2 MB"))
+            con.execute("INSERT OR REPLACE INTO config VALUES ('club_logo', ?)", (base64.b64encode(datos).decode(),))
+            con.execute("INSERT OR REPLACE INTO config VALUES ('club_logo_tipo', ?)", (logo.content_type,))
+        con.commit()
+        return ir("/configuracion")
+
+    @app.get("/logo-club")
+    def logo_club():
+        datos = cfg("club_logo")
+        if not datos:
+            return Response(status_code=404)
+        return Response(base64.b64decode(datos), media_type=cfg("club_logo_tipo", "image/png"),
+                        headers={"Cache-Control": "no-cache"})
 
     # ---------- Tablets ----------
     @app.get("/tablets", response_class=HTMLResponse)

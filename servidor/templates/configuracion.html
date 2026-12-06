@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block contenido %}
+<h1>Configuración del club</h1>
+<form method="post" action="/configuracion" enctype="multipart/form-data" class="formulario">
+  <label>Nombre del club <input name="club_nombre" value="{{ club_nombre }}"></label>
+  {% if club_logo %}
+  <div><img src="/logo-club" alt="Logo del club" style="max-height:120px"></div>
+  <label><input type="checkbox" name="quitar_logo" value="1"> Quitar el logo</label>
+  {% endif %}
+  <label>{{ 'Cambiar' if club_logo else 'Subir' }} el logo (PNG, JPG, SVG o WebP, máx. 2 MB)
+    <input type="file" name="logo" accept="image/png,image/jpeg,image/svg+xml,image/webp"></label>
+  <p class="nota">El logo aparece en la cabecera del programa y aparecerá en las actas.</p>
+  <button>Guardar</button>
+</form>
+{% endblock %}

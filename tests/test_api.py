@@ -102,3 +102,11 @@ def test_pagina_tablets(cli):
     assert clave in r.text
     cli.post("/tablets/nueva-clave")
     assert clave not in cli.get("/tablets").text
+
+
+def test_club(cli):
+    from tests.test_app import PNG_1x1
+    assert cli.get("/api/club", headers=_cab(cli)).json() == {"nombre": "", "logo": None}
+    cli.post("/configuracion", data={"club_nombre": "Club Ejemplo"}, files={"logo": ("l.png", PNG_1x1, "image/png")})
+    r = cli.get("/api/club", headers=_cab(cli)).json()
+    assert r["nombre"] == "Club Ejemplo" and r["logo"]
