@@ -40,3 +40,7 @@ nav img.logo { height: 36px; width: auto; background: #fff; border-radius: 4px; 
 footer { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 1.5rem; color: #6b7380; font-size: .9rem; }
 footer img { height: 32px; }
 .boton.secundario { background: #e5edf8; color: #1f3a5f; }
+.tele { display: flex; gap: 1.2rem; align-items: center; background: #fff; border: 1px solid #e1e4e8; border-radius: 8px; padding: .8rem 1rem; margin: .8rem 0; }
+.tele p { margin: .35rem 0; }
+.tele .url code { font-size: 1.15rem; padding: .2rem .5rem; }
+button.enlace-azul { background: none; color: #1f5fa8; padding: 0 .4rem; }

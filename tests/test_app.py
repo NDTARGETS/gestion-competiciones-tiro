@@ -184,3 +184,9 @@ def test_pantalla_de_campo(cli):
     assert vacio["serie"] == 1 and vacio["total"] == "0"
     bloque = next(b for b in d["clasificaciones"] if b["modalidad"] == "Pistola aire 10 m" and b["categoria"] == "Dama")
     assert bloque["filas"][0]["total"] == "118"
+
+
+def test_direccion_tele(cli):
+    _, cid, _, _ = _preparar(cli)
+    r = cli.get(f"/competiciones/{cid}")
+    assert f"/competiciones/{cid}/pantalla</code>" in r.text and "<svg" in r.text

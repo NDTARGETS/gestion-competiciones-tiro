@@ -163,8 +163,10 @@ def crear_app(ruta_db=None) -> FastAPI:
                      "LEFT JOIN asignacion a ON a.entrada_id = e.id "
                      "WHERE e.competicion_id = ? GROUP BY e.id ORDER BY e.numero", cid)
         deps = q("SELECT * FROM deportista ORDER BY apellidos, nombre")
+        url_tele = f"http://{ip_local()}:{request.url.port or 80}/competiciones/{cid}/pantalla"
+        qr_tele = segno.make(url_tele, error="m").svg_inline(scale=4, dark="#1d2430")
         return ver(request, "competicion.html", c=comp, modalidades=mods, inscripciones=inscs,
-                   entradas=entradas, deportistas=deps, error=error)
+                   entradas=entradas, deportistas=deps, error=error, url_tele=url_tele, qr_tele=qr_tele)
 
     @app.post("/competiciones/{cid}/inscribir")
     def inscribir(cid: int, deportista_id: int = Form(...), modalidad_id: int = Form(...),

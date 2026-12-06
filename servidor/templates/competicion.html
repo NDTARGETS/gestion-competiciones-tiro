@@ -9,6 +9,16 @@
   <a class="boton" href="/competiciones/{{ c.id }}/pantalla" target="_blank">Pantalla de campo</a>
   <a class="boton secundario" href="/competiciones/{{ c.id }}/resultados.csv">Exportar CSV (Excel)</a>
 </div>
+<div class="tele">
+  <div class="qr">{{ qr_tele|safe }}</div>
+  <div>
+    <strong>Ver la pantalla de campo en una tele, tablet o móvil</strong>
+    <p>Conecta el aparato a la wifi del club y abre en su navegador esta dirección, o escanea el QR:</p>
+    <p class="url"><code id="url-tele">{{ url_tele }}</code>
+      <button type="button" class="enlace-azul" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('url-tele').textContent).then(() => this.textContent = 'Copiada')">Copiar</button></p>
+    <p class="nota">En la tele, pulsa el botón de pantalla completa del navegador si lo tiene. Si no abre, revisa que el firewall de Windows permita Python en redes privadas.</p>
+  </div>
+</div>
 {% if c.tablet %}
 <form method="post" action="/competiciones/{{ c.id }}/liberar" class="fila">
   <span>Puntuando desde <strong>{{ c.tablet }}</strong>.</span>
