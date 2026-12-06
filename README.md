@@ -1,11 +1,12 @@
-# Gestión de competiciones de tiro
+# NDT Match · by NDTargets
 
-Programa para gestionar las competiciones de tiro olímpico del club:
+Sistema para gestionar las competiciones de tiro olímpico del club:
 
-- **Programa del PC del campo** (carpeta `servidor/`): base de datos local SQLite, deportistas,
+- **NDT Match Manager**, programa del PC del campo (carpeta `servidor/`): base de datos local SQLite, deportistas,
   modalidades de aire y fuego (arma corta y larga), competiciones, inscripciones, entradas y puestos,
   puntuación disparo a disparo y clasificaciones con desempates.
-- **App Android** (fase 2, pendiente): puntuar en los puestos sin conexión y enviar al PC al recuperar la wifi.
+- **NDT Match Score**, app Android (carpeta `android/`): puntuar en los puestos sin conexión y enviar al PC al
+  recuperar la wifi. El APK se publica automáticamente en *Releases* en cada cambio.
 
 ## Arrancar el programa del PC
 

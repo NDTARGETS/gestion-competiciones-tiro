@@ -36,19 +36,19 @@ jobs:
       - name: Pruebas y APK
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
       - name: Renombrar APK
-        run: mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/puntuacion-tiro.apk
+        run: mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/ndt-match-score.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: puntuacion-tiro-apk
-          path: android/app/build/outputs/apk/debug/puntuacion-tiro.apk
+          name: ndt-match-score-apk
+          path: android/app/build/outputs/apk/debug/ndt-match-score.apk
       - name: Publicar el APK en Releases
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
-          name: App de puntuación (compilación ${{ github.run_number }})
+          name: NDT Match Score (compilación ${{ github.run_number }})
           prerelease: true
           body: |
-            APK de la app de puntuación para Android, compilado desde ${{ github.sha }}.
+            APK de NDT Match Score para Android, compilado desde ${{ github.sha }}.
             Descárgalo en la tablet e instálalo (hay que permitir "instalar apps de origen desconocido").
-          files: android/app/build/outputs/apk/debug/puntuacion-tiro.apk
+          files: android/app/build/outputs/apk/debug/ndt-match-score.apk
