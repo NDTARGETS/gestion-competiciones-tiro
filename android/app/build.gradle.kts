@@ -16,6 +16,17 @@ android {
         versionName = "0.1.0"
     }
 
+    // Clave de firma fija para que la app se pueda actualizar encima de la anterior.
+    // Es una clave de depuración (contraseña "android"), solo para uso interno del club.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
