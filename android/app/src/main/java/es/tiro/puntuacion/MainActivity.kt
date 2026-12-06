@@ -143,7 +143,7 @@ fun BarraEstado(vm: PuntuacionViewModel) {
                 modifier = Modifier.size(36.dp).background(Color.White, RoundedCornerShape(4.dp)).padding(2.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Text(e.paquete?.nombre ?: e.clubNombre.ifBlank { "Puntuación Tiro" }, color = Color.White, fontWeight = FontWeight.SemiBold,
+        Text(e.paquete?.nombre ?: e.clubNombre.ifBlank { "NDT Match Score" }, color = Color.White, fontWeight = FontWeight.SemiBold,
             fontSize = 18.sp, modifier = Modifier.weight(1f), maxLines = 1)
         if (e.emparejada) {
             val (texto, color) = when (vm.conectado) {

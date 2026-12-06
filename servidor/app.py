@@ -27,7 +27,7 @@ DESEMPATES = {
 def crear_app(ruta_db=None) -> FastAPI:
     con = db.conectar(ruta_db)
     db.inicializar(con)
-    app = FastAPI(title="Gestión de competiciones de tiro")
+    app = FastAPI(title="NDT Match Manager")
     app.state.con = con
     app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
     app.include_router(api.crear_router(con))

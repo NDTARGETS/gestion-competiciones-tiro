@@ -1,4 +1,4 @@
-"""Arranca el programa en el PC del campo y abre el navegador.
+"""NDT Match Manager. Arranca el programa en el PC del campo y abre el navegador.
 
 Escucha en toda la red local (0.0.0.0) para que los móviles puedan
 conectarse en la fase 2. Base de datos: variable TIRO_DB o
