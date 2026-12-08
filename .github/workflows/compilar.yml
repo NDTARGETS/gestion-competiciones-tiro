@@ -52,3 +52,15 @@ jobs:
             APK de NDT Match Score para Android, compilado desde ${{ github.sha }}.
             Descárgalo en la tablet e instálalo (hay que permitir "instalar apps de origen desconocido").
           files: android/app/build/outputs/apk/debug/ndt-match-score.apk
+      - name: Publicar APK de prueba en Releases (pull requests)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-prueba-pr${{ github.event.pull_request.number }}-${{ github.run_number }}
+          target_commitish: ${{ github.event.pull_request.head.sha }}
+          name: "PRUEBA: NDT Match Score (cambio ${{ github.event.pull_request.number }}, compilación ${{ github.run_number }})"
+          prerelease: true
+          body: |
+            Versión de prueba, todavía sin incorporar a la principal: ${{ github.event.pull_request.title }}.
+            Descárgalo en la tablet e instálalo encima del que tienes.
+          files: android/app/build/outputs/apk/debug/ndt-match-score.apk
