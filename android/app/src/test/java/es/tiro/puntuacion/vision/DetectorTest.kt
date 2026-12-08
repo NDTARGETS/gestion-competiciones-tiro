@@ -88,6 +88,20 @@ class DetectorTest {
         assertTrue(d.avisos.isNotEmpty())
     }
 
+    @Test fun encuadreParaAutocaptura() {
+        // Fotograma de vista previa 640x480 con el cartón (550 mm) ocupando el 86 % del alto
+        val px = 480 * 0.86 / 550
+        val bien = Sintetico.foto(TipoBlanco.PRECISION, serieP, ancho = 640, alto = 480, pxPorMm = px)
+        val e = Detector.comprobarEncuadre(bien, TipoBlanco.PRECISION)
+        assertTrue(e.mensaje, e.listo)
+        val lejos = Sintetico.foto(TipoBlanco.PRECISION, serieP, ancho = 640, alto = 480, pxPorMm = px * 0.7)
+        assertEquals("Acércate un poco", Detector.comprobarEncuadre(lejos, TipoBlanco.PRECISION).mensaje)
+        val ladeado = Sintetico.foto(TipoBlanco.PRECISION, serieP, ancho = 640, alto = 480, pxPorMm = px, centro = 380.0 to 240.0)
+        assertEquals("Centra el negro en el círculo", Detector.comprobarEncuadre(ladeado, TipoBlanco.PRECISION).mensaje)
+        val vel = Sintetico.foto(TipoBlanco.VELOCIDAD, emptyList(), ancho = 640, alto = 480, pxPorMm = px)
+        assertTrue(Detector.comprobarEncuadre(vel, TipoBlanco.VELOCIDAD).listo)
+    }
+
     @Test fun impactoManual() {
         val serie = listOf(0.0 to 0.0)
         val f = Sintetico.foto(TipoBlanco.PRECISION, serie, ancho = 1600, alto = 1600, pxPorMm = 2.5)

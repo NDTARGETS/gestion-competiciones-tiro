@@ -55,7 +55,10 @@ En las modalidades de pistola de 25 m (precisión y velocidad) cada serie de la 
 tiene un botón **📷 Foto**. El teclado sigue igual: el árbitro elige en cada serie cómo puntuar.
 
 1. Se encuadra el blanco con la guía (el cuadro es el cartón y el círculo la zona negra) y se hace la foto.
-   El botón de luz enciende el flash de la tablet si hace falta.
+   El botón de luz enciende el flash de la tablet si hace falta. Con **Autocaptura** (activada por
+   defecto) la app mira la imagen continuamente y hace la foto sola cuando el negro está centrado, del
+   tamaño de la guía, de frente y la tablet lleva un segundo quieta y enfocada (la guía se pone verde y
+   se llena un arco de progreso). Vale para precisión y velocidad; se puede desactivar y usar el botón.
 2. La app busca la zona negra y mide las líneas blancas de los anillos para situar el centro y la escala
    (corrige la perspectiva y el papel algo doblado). Dentro del negro los agujeros se reconocen por el
    anillo claro del papel roto; los parches negros grandes y los números impresos se ignoran (un

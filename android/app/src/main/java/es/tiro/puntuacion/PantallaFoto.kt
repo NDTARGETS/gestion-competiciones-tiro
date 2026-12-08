@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -42,6 +43,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,7 +75,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import es.tiro.puntuacion.vision.Detector
+import es.tiro.puntuacion.vision.Gris
 import es.tiro.puntuacion.vision.Impacto
+import java.util.concurrent.Executors
 import es.tiro.puntuacion.vision.TipoBlanco
 import kotlin.math.hypot
 import kotlin.math.max
@@ -114,6 +119,51 @@ fun PantallaCamara(vm: PuntuacionViewModel, inscripcionId: Int, serie: Int) {
     var camara by remember { mutableStateOf<Camera?>(null) }
     var linterna by remember { mutableStateOf(false) }
     var disparando by remember { mutableStateOf(false) }
+    var auto by remember { mutableStateOf(vm.autocaptura) }
+    var encuadre by remember { mutableStateOf<Detector.Encuadre?>(null) }
+    var seguidos by remember { mutableStateOf(0) }
+    val necesarios = 6 // fotogramas seguidos bien encuadrados y quietos (~1 s)
+
+    fun disparar() {
+        if (disparando || camara == null) return
+        disparando = true
+        captura.takePicture(ContextCompat.getMainExecutor(ctx), object : ImageCapture.OnImageCapturedCallback() {
+            override fun onCaptureSuccess(image: ImageProxy) {
+                val bmp = try { girada(image) } finally { image.close() }
+                vm.fotoHecha(inscripcionId, serie, bmp)
+            }
+            override fun onError(exception: ImageCaptureException) {
+                disparando = false
+                seguidos = 0
+                vm.mensaje = "No se ha podido hacer la foto: ${exception.message}"
+            }
+        })
+    }
+
+    // Análisis de la vista previa para la autocaptura
+    val hilo = remember { Executors.newSingleThreadExecutor() }
+    val principal = remember { ContextCompat.getMainExecutor(ctx) }
+    val analisis = remember {
+        ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build().also { a ->
+            var anterior: Detector.Encuadre? = null
+            var mejorNitidez = 0.0
+            a.setAnalyzer(hilo) { img ->
+                val r = try { Detector.comprobarEncuadre(grisDe(img), tipo) } catch (e: Exception) { null } finally { img.close() }
+                principal.execute {
+                    if (r == null) return@execute
+                    mejorNitidez = max(mejorNitidez * 0.98, r.nitidez)
+                    val previo = anterior
+                    val quieto = previo != null && previo.listo &&
+                        hypot(r.cx - previo.cx, r.cy - previo.cy) < 0.006 && kotlin.math.abs(r.radio - previo.radio) < 0.006
+                    val nitido = r.nitidez >= mejorNitidez * 0.75 && r.nitidez > 25
+                    seguidos = if (r.listo && quieto && nitido) seguidos + 1 else 0
+                    anterior = r
+                    encuadre = if (r.listo && !nitido) r.copy(mensaje = "Mantén la tablet quieta para enfocar") else r
+                    if (auto && seguidos >= necesarios) disparar()
+                }
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -126,24 +176,36 @@ fun PantallaCamara(vm: PuntuacionViewModel, inscripcionId: Int, serie: Int) {
                         val preview = Preview.Builder().build().also { it.setSurfaceProvider(surfaceProvider) }
                         display?.rotation?.let { captura.targetRotation = it }
                         proveedor.unbindAll()
-                        camara = proveedor.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, captura)
+                        camara = proveedor.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, captura, analisis)
                     }, ContextCompat.getMainExecutor(c))
                 }
             },
             modifier = Modifier.fillMaxSize(),
         )
         DisposableEffect(Unit) {
-            onDispose { runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() } }
+            onDispose {
+                runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() }
+                analisis.clearAnalyzer()
+                hilo.shutdown()
+            }
         }
         // Guía de encuadre: el cartón del blanco y la zona negra
         Canvas(Modifier.fillMaxSize()) {
             val lado = min(size.width, size.height) * 0.86f
             val esquina = Offset((size.width - lado) / 2, (size.height - lado) / 2)
-            drawRect(Color.White, esquina, Size(lado, lado), style = Stroke(3.dp.toPx()))
+            val listo = encuadre?.listo == true
+            val guia = if (listo) Color(0xFF00E676) else Color(0xFF7FDBFF)
+            drawRect(if (listo) guia else Color.White, esquina, Size(lado, lado), style = Stroke(3.dp.toPx()))
             val radioNegro = lado / 2 * (tipo.radioNegroMm / 275.0).toFloat()
-            drawCircle(Color(0xFF7FDBFF), radioNegro, center, style = Stroke(2.dp.toPx()))
-            drawLine(Color(0xFF7FDBFF), center - Offset(20f, 0f), center + Offset(20f, 0f), 2f)
-            drawLine(Color(0xFF7FDBFF), center - Offset(0f, 20f), center + Offset(0f, 20f), 2f)
+            drawCircle(guia, radioNegro, center, style = Stroke(if (listo) 4.dp.toPx() else 2.dp.toPx()))
+            drawLine(guia, center - Offset(20f, 0f), center + Offset(20f, 0f), 2f)
+            drawLine(guia, center - Offset(0f, 20f), center + Offset(0f, 20f), 2f)
+            if (auto && seguidos > 0) {
+                // Progreso de la autocaptura alrededor del círculo
+                drawArc(Color(0xFF00E676), -90f, 360f * min(1f, seguidos / necesarios.toFloat()), false,
+                    center - Offset(radioNegro + 14.dp.toPx(), radioNegro + 14.dp.toPx()),
+                    Size(2 * (radioNegro + 14.dp.toPx()), 2 * (radioNegro + 14.dp.toPx())), style = Stroke(6.dp.toPx()))
+            }
         }
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color(0x99000000)).padding(12.dp)) {
             Text("Puesto ${pu.puesto} · ${pu.deportista} · Serie ${serie + 1} · Blanco de ${tipo.nombre.lowercase()}",
@@ -151,26 +213,25 @@ fun PantallaCamara(vm: PuntuacionViewModel, inscripcionId: Int, serie: Int) {
             Text("Ajusta el blanco al cuadro y el negro al círculo. De frente, sin sombras ni reflejos.",
                 color = Color(0xFFDDE6F0), fontSize = 15.sp)
         }
+        encuadre?.let { en ->
+            Text(if (auto || !en.listo) en.mensaje else "Bien encuadrado: pulsa FOTO",
+                color = if (en.listo) Color(0xFF00E676) else Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.Center).padding(top = 260.dp)
+                    .background(Color(0x99000000), RoundedCornerShape(8.dp)).padding(horizontal = 14.dp, vertical = 6.dp))
+        }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             OutlinedButton(onClick = { vm.cerrarFoto() }) { Text("Cancelar", color = Color.White) }
             Box(
                 Modifier.size(84.dp).background(if (disparando) Color.Gray else Color.White, CircleShape)
-                    .clickable(enabled = !disparando && camara != null) {
-                        disparando = true
-                        captura.takePicture(ContextCompat.getMainExecutor(ctx), object : ImageCapture.OnImageCapturedCallback() {
-                            override fun onCaptureSuccess(image: ImageProxy) {
-                                val bmp = try { girada(image) } finally { image.close() }
-                                vm.fotoHecha(inscripcionId, serie, bmp)
-                            }
-                            override fun onError(exception: ImageCaptureException) {
-                                disparando = false
-                                vm.mensaje = "No se ha podido hacer la foto: ${exception.message}"
-                            }
-                        })
-                    },
+                    .clickable(enabled = !disparando && camara != null) { disparar() },
                 contentAlignment = Alignment.Center,
             ) { Text("FOTO", color = AzulF, fontWeight = FontWeight.Bold) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Autocaptura", color = Color.White, fontSize = 15.sp)
+                Spacer(Modifier.width(6.dp))
+                Switch(checked = auto, onCheckedChange = { auto = it; vm.autocaptura = it; seguidos = 0 })
+            }
             OutlinedButton(onClick = {
                 linterna = !linterna
                 camara?.cameraControl?.enableTorch(linterna)
@@ -185,6 +246,24 @@ fun PantallaCamara(vm: PuntuacionViewModel, inscripcionId: Int, serie: Int) {
             }
         }
     }
+}
+
+/** Plano de luminancia (Y) del fotograma de análisis como imagen en gris. */
+private fun grisDe(img: ImageProxy): Gris {
+    val plano = img.planes[0]
+    val buf = plano.buffer
+    val fila = plano.rowStride
+    val paso = plano.pixelStride
+    val w = img.width
+    val h = img.height
+    val out = ByteArray(w * h)
+    for (y in 0 until h) {
+        if (paso == 1) {
+            buf.position(y * fila)
+            buf.get(out, y * w, w)
+        } else for (x in 0 until w) out[y * w + x] = buf.get(y * fila + x * paso)
+    }
+    return Gris(w, h, out)
 }
 
 private fun girada(image: ImageProxy): Bitmap {

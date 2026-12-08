@@ -70,6 +70,8 @@ class PuntuacionViewModel(app: Application) : AndroidViewModel(app) {
     /** Cambia cada vez que se guarda o borra una foto, para refrescar los iconos. */
     var versionFotos by mutableStateOf(0)
         private set
+    /** Autocaptura activada (se recuerda mientras la app está abierta). */
+    var autocaptura = true
     /** Calibre elegido por inscripción (fuego central). */
     private val calibres = mutableMapOf<Int, Calibre>()
     var pantalla by mutableStateOf(

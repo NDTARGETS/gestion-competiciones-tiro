@@ -69,6 +69,62 @@ object Detector {
     internal var traza: ((String) -> Unit)? = null
     internal var depurarPuntos: ((List<Triple<Double, Double, Double>>) -> Unit)? = null
 
+    /** Resultado de mirar un fotograma de la cámara antes de hacer la foto. */
+    data class Encuadre(
+        val listo: Boolean,
+        val mensaje: String,
+        /** Centro y radio del negro en fracciones del lado menor del fotograma (para estabilidad). */
+        val cx: Double = 0.0, val cy: Double = 0.0, val radio: Double = 0.0,
+        /** Nitidez del borde del negro (más alto = más enfocado). */
+        val nitidez: Double = 0.0,
+    )
+
+    /**
+     * Comprueba en un fotograma de vista previa que el blanco está dentro de la guía:
+     * el negro centrado, del tamaño que marca la guía (cartón de 550 mm ocupando el 86 % del lado
+     * menor) y de frente. Es rápido: trabaja con una imagen de unos 360 px.
+     */
+    fun comprobarEncuadre(img: Gris, tipo: TipoBlanco): Encuadre {
+        val f = max(1, max(img.ancho, img.alto) / 360)
+        val p = img.reducir(f)
+        val e = buscarNegro(p, null) ?: return Encuadre(false, "Buscando el blanco…")
+        val lado = min(p.ancho, p.alto).toDouble()
+        val esperado = lado * 0.43 * tipo.radioNegroMm / 275.0
+        val r = sqrt(e.a * e.b)
+        val dx = (e.cx - p.ancho / 2.0) / lado
+        val dy = (e.cy - p.alto / 2.0) / lado
+        val nit = nitidezBorde(img, e.escalar(f.toDouble(), 0.0, 0.0))
+        val base = Encuadre(false, "", e.cx / lado, e.cy / lado, r / lado, nit)
+        return when {
+            r < esperado * 0.85 -> base.copy(mensaje = "Acércate un poco")
+            r > esperado * 1.12 -> base.copy(mensaje = "Aléjate un poco")
+            hypot(dx, dy) > 0.05 -> base.copy(mensaje = "Centra el negro en el círculo")
+            e.b / e.a < 0.9 -> base.copy(mensaje = "Ponte más de frente al blanco")
+            else -> base.copy(listo = true, mensaje = "Bien encuadrado. No te muevas…")
+        }
+    }
+
+    /** Diferencia media de gris a ambos lados del borde del negro: baja si la imagen está movida o desenfocada. */
+    private fun nitidezBorde(img: Gris, e: Elipse): Double {
+        var suma = 0.0
+        var n = 0
+        val paso = max(1.0, e.a * 0.015)
+        for (k in 0 until 48) {
+            val th = k * 2 * PI / 48
+            val ct = kotlin.math.cos(th); val st = kotlin.math.sin(th)
+            fun gris(esc: Double): Int? {
+                val (x, y) = e.aPx(esc * ct, esc * st, 1.0)
+                val xi = x.toInt(); val yi = y.toInt()
+                return if (xi in 0 until img.ancho && yi in 0 until img.alto) img.at(xi, yi) else null
+            }
+            val dentro = gris(1.0 - paso / e.a) ?: continue
+            val fuera = gris(1.0 + paso / e.a) ?: continue
+            suma += fuera - dentro
+            n++
+        }
+        return if (n == 0) 0.0 else suma / n
+    }
+
     fun detectar(foto: Gris, tipo: TipoBlanco, calibreMm: Double, disparosEsperados: Int = 5): Deteccion {
         val avisos = mutableListOf<String>()
         val sinBlanco = Deteccion(tipo, calibreMm, null, emptyList(),
