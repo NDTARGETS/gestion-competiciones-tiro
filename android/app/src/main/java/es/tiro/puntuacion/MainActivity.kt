@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import es.tiro.puntuacion.vision.blancoDeSerie
 
 private val Azul = Color(0xFF1F3A5F)
 private val Verde = Color(0xFF2E7D32)
@@ -97,6 +98,7 @@ fun App(vm: PuntuacionViewModel, escanear: () -> Unit) {
         vm.pantalla = when (p) {
             is Pantalla.Puntuar -> vm.estado.paquete?.entradaDe(p.inscripcionId)
                 ?.let { Pantalla.Puestos(it.id) } ?: Pantalla.Entradas
+            is Pantalla.Camara, is Pantalla.RevisarFoto -> { vm.cerrarFoto(); vm.pantalla }
             else -> Pantalla.Entradas
         }
     }
@@ -110,6 +112,8 @@ fun App(vm: PuntuacionViewModel, escanear: () -> Unit) {
                 is Pantalla.Puestos -> PantallaPuestos(vm, p.entradaId)
                 is Pantalla.Puntuar -> PantallaPuntuar(vm, p.inscripcionId)
                 Pantalla.Rechazadas -> PantallaRechazadas(vm)
+                is Pantalla.Camara -> PantallaCamara(vm, p.inscripcionId, p.serie)
+                is Pantalla.RevisarFoto -> PantallaRevisarFoto(vm, p.inscripcionId, p.serie)
             }
             if (vm.ocupado) CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
@@ -119,6 +123,14 @@ fun App(vm: PuntuacionViewModel, escanear: () -> Unit) {
             onDismissRequest = { vm.mensaje = null },
             confirmButton = { TextButton(onClick = { vm.mensaje = null }) { Text("Aceptar") } },
             text = { Text(texto, fontSize = 18.sp) },
+        )
+    }
+    vm.confirmacion?.let { c ->
+        AlertDialog(
+            onDismissRequest = { vm.confirmacion = null },
+            confirmButton = { TextButton(onClick = { vm.confirmacion = null; c.accionSi() }) { Text(c.si) } },
+            dismissButton = { TextButton(onClick = { vm.confirmacion = null; c.accionNo() }) { Text(c.no) } },
+            text = { Text(c.texto, fontSize = 18.sp) },
         )
     }
 }
@@ -210,6 +222,8 @@ fun PantallaCompeticiones(vm: PuntuacionViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = { vm.cargarCompeticiones() }) { Text("Actualizar lista") }
             TextButton(onClick = { vm.pantalla = Pantalla.Conectar }) { Text("Cambiar de PC") }
+            val nFotos = remember(vm.versionFotos) { vm.fotos.contarTodas() }
+            if (nFotos > 0) TextButton(onClick = { vm.borrarFotosGuardadas() }) { Text("Borrar fotos guardadas ($nFotos)") }
         }
         Spacer(Modifier.height(12.dp))
         if (vm.remotas.isEmpty()) Text("No hay competiciones disponibles. Comprueba la conexión y pulsa Actualizar.")
@@ -297,6 +311,7 @@ fun PantallaPuntuar(vm: PuntuacionViewModel, inscripcionId: Int) {
         mutableStateOf((1..m.disparos).firstOrNull { it !in pu.disparos } ?: m.disparos)
     }
     var entero by remember(inscripcionId) { mutableStateOf<Int?>(null) }
+    val conFoto = remember(inscripcionId, vm.versionFotos) { vm.fotos.seriesConFoto(paquete.competicionId, inscripcionId) }
 
     fun poner(decimas: Int?, interior: Boolean = false) {
         vm.anotar(inscripcionId, sel, decimas, interior)
@@ -367,6 +382,14 @@ fun PantallaPuntuar(vm: PuntuacionViewModel, inscripcionId: Int) {
                     }
                     Text(formatear(pu.serie(s, m.porSerie), m.decimales), modifier = Modifier.width(64.dp),
                         textAlign = TextAlign.End, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    if (blancoDeSerie(m.codigo, s) != null) {
+                        val hay = s in conFoto
+                        TextButton(
+                            enabled = hay || !soloLectura,
+                            onClick = { if (hay) vm.verFoto(inscripcionId, s) else vm.abrirCamara(inscripcionId, s) },
+                            modifier = Modifier.width(96.dp),
+                        ) { Text(if (hay) "📷 Ver" else "📷 Foto", fontSize = 15.sp, color = if (hay) Verde else Azul) }
+                    }
                 }
             }
             if (m.tieneInteriores) Text("* = ${m.nombreInterior}", color = Color(0xFF5F6B7A), fontSize = 13.sp)
