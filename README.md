@@ -49,6 +49,36 @@ La primera vez, Windows preguntará si permite que Python use la red: hay que ma
    competición la puntúa una sola tablet a la vez; si hay varias competiciones a la vez, cada
    tablet toma la suya. Desde el PC se puede liberar una competición para pasarla a otra tablet.
 
+## Puntuar con foto (blancos de 25 m)
+
+En las modalidades de pistola de 25 m (precisión y velocidad) cada serie de la tarjeta de la tablet
+tiene un botón **📷 Foto**. El teclado sigue igual: el árbitro elige en cada serie cómo puntuar.
+
+1. Se encuadra el blanco con la guía (el cuadro es el cartón y el círculo la zona negra) y se hace la foto.
+   El botón de luz enciende el flash de la tablet si hace falta. Con **Autocaptura** (activada por
+   defecto) la app mira la imagen continuamente y hace la foto sola cuando el negro está centrado, del
+   tamaño de la guía, de frente y la tablet lleva un segundo quieta y enfocada (la guía se pone verde y
+   se llena un arco de progreso). Vale para precisión y velocidad; se puede desactivar y usar el botón.
+2. La app busca la zona negra y mide las líneas blancas de los anillos para situar el centro y la escala
+   (corrige la perspectiva y el papel algo doblado). Dentro del negro los agujeros se reconocen por el
+   anillo claro del papel roto; los parches negros grandes y los números impresos se ignoran (un
+   impacto justo encima de un número hay que añadirlo a mano). Calcula el valor de cada impacto: si
+   el borde del agujero toca la línea, vale el valor superior.
+   El tamaño del agujero depende del calibre: .22 LR (5,6 mm) o, en fuego central, .32, .38 o 9 mm (se elige en
+   la pantalla y la app lo recuerda para ese tirador).
+3. Se muestran los impactos sobre la foto, con el borde del negro y el anillo del 10 tal como los ha medido.
+   En ámbar los dudosos (cerca de una línea o posibles dobles). El árbitro puede tocar un impacto para
+   cambiar su valor, marcar o quitar el diez interior, o quitarlo; o tocar un punto vacío para añadir uno.
+4. **Aceptar y anotar la serie** anota los 5 disparos de mayor a menor (los que falten, 0) y guarda la foto.
+   Lo anotado se puede corregir después con el teclado como siempre.
+
+Qué blanco se usa en cada serie: P25 y PFC25 precisión en las series 1 a 6 y velocidad en las 7 a 12;
+PV25 velocidad; PE25 y P9MM precisión. Se puede cambiar en la pantalla de la foto.
+
+Las fotos quedan en la tablet en `Android/data/es.tiro.puntuacion/files/Pictures/fotos/competicion_<id>/`
+(una por serie, con un `.json` de lo anotado). Al dejar la competición la app pregunta si se borran; también
+se pueden borrar desde la lista de competiciones.
+
 ## Reglas de puntuación
 
 - Las puntuaciones se guardan en décimas (10.4 → 104) para evitar errores de redondeo.

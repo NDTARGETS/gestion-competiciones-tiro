@@ -1,6 +1,15 @@
 package es.tiro.puntuacion
 
 import android.app.Application
+import android.graphics.Bitmap
+import es.tiro.puntuacion.vision.Calibre
+import es.tiro.puntuacion.vision.Detector
+import es.tiro.puntuacion.vision.Deteccion
+import es.tiro.puntuacion.vision.Gris
+import es.tiro.puntuacion.vision.Impacto
+import es.tiro.puntuacion.vision.TipoBlanco
+import es.tiro.puntuacion.vision.blancoDeSerie
+import es.tiro.puntuacion.vision.calibresDe
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,10 +31,26 @@ sealed interface Pantalla {
     data class Puestos(val entradaId: Int) : Pantalla
     data class Puntuar(val inscripcionId: Int) : Pantalla
     data object Rechazadas : Pantalla
+    data class Camara(val inscripcionId: Int, val serie: Int) : Pantalla
+    data class RevisarFoto(val inscripcionId: Int, val serie: Int) : Pantalla
 }
+
+/** Foto de una serie que el árbitro está revisando. */
+class FotoSerie(
+    val inscripcionId: Int,
+    val serie: Int,
+    val bitmap: Bitmap,
+    val deteccion: Deteccion,
+    /** Ya está guardada en la tablet (se ha abierto una foto de antes). */
+    val guardada: Boolean,
+)
+
+/** Pregunta de sí o no antes de hacer algo. */
+class Confirmacion(val texto: String, val si: String, val no: String, val accionSi: () -> Unit, val accionNo: () -> Unit = {})
 
 class PuntuacionViewModel(app: Application) : AndroidViewModel(app) {
     private val almacen = Almacen(app)
+    val fotos = Fotos(app)
 
     var estado by mutableStateOf(almacen.cargar())
         private set
@@ -37,6 +62,18 @@ class PuntuacionViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var remotas by mutableStateOf<List<CompeticionRemota>>(emptyList())
         private set
+    var confirmacion by mutableStateOf<Confirmacion?>(null)
+    var foto by mutableStateOf<FotoSerie?>(null)
+        private set
+    var procesandoFoto by mutableStateOf(false)
+        private set
+    /** Cambia cada vez que se guarda o borra una foto, para refrescar los iconos. */
+    var versionFotos by mutableStateOf(0)
+        private set
+    /** Autocaptura activada (se recuerda mientras la app está abierta). */
+    var autocaptura = true
+    /** Calibre elegido por inscripción (fuego central). */
+    private val calibres = mutableMapOf<Int, Calibre>()
     var pantalla by mutableStateOf(
         when {
             !estado.emparejada -> Pantalla.Conectar
@@ -155,10 +192,27 @@ class PuntuacionViewModel(app: Application) : AndroidViewModel(app) {
             mensaje = "Quedan ${estado.cola.size} anotaciones sin enviar. Conéctate a la wifi del club antes de dejar la competición."
             return
         }
-        conPc { api -> withContext(Dispatchers.IO) { api.soltar(p.competicionId) } }
-        cambiar(estado.copy(paquete = null))
-        pantalla = Pantalla.Competiciones
-        cargarCompeticiones()
+        val n = fotos.contar(p.competicionId)
+        val dejar = {
+            conPc { api -> withContext(Dispatchers.IO) { api.soltar(p.competicionId) } }
+            cambiar(estado.copy(paquete = null))
+            pantalla = Pantalla.Competiciones
+            cargarCompeticiones()
+        }
+        if (n == 0) dejar()
+        else confirmacion = Confirmacion(
+            "Hay $n fotos de blancos de esta competición en la tablet. ¿Ha terminado la competición y se pueden borrar?",
+            "Borrar las fotos", "Conservarlas",
+            accionSi = { fotos.borrar(p.competicionId); versionFotos++; dejar() },
+            accionNo = { dejar() },
+        )
+    }
+
+    fun borrarFotosGuardadas() {
+        val n = fotos.contarTodas()
+        if (n == 0) return
+        confirmacion = Confirmacion("¿Borrar las $n fotos de blancos guardadas en la tablet?", "Borrar", "Cancelar",
+            accionSi = { fotos.borrarTodas(); versionFotos++ })
     }
 
     fun olvidarPc() {
@@ -192,6 +246,151 @@ class PuntuacionViewModel(app: Application) : AndroidViewModel(app) {
         val op = Operacion(UUID.randomUUID().toString(), inscripcionId, numero, decimas, conInterior)
         cambiar(estado.copy(paquete = p.aplicar(op), cola = estado.cola + op))
         despertar.trySend(Unit)
+    }
+
+    // ---------- Puntuar con foto ----------
+
+    fun calibresPara(inscripcionId: Int): Pair<List<Calibre>, Calibre> {
+        val p = estado.paquete
+        val m = p?.puesto(inscripcionId)?.let { p.modalidades[it.modalidadId] }
+        val lista = calibresDe(m?.codigo ?: "")
+        return lista to (calibres[inscripcionId]?.takeIf { it in lista } ?: lista.first())
+    }
+
+    fun tipoBlanco(inscripcionId: Int, serie: Int): TipoBlanco? {
+        val p = estado.paquete ?: return null
+        val m = p.puesto(inscripcionId)?.let { p.modalidades[it.modalidadId] } ?: return null
+        return blancoDeSerie(m.codigo, serie)
+    }
+
+    fun abrirCamara(inscripcionId: Int, serie: Int) {
+        pantalla = Pantalla.Camara(inscripcionId, serie)
+    }
+
+    private fun porSerie(inscripcionId: Int): Int {
+        val p = estado.paquete ?: return 5
+        return p.puesto(inscripcionId)?.let { p.modalidades[it.modalidadId] }?.porSerie ?: 5
+    }
+
+    /** La cámara ha hecho la foto: se reduce, se analiza y se pasa a revisar. */
+    fun fotoHecha(inscripcionId: Int, serie: Int, original: Bitmap) {
+        val tipo = tipoBlanco(inscripcionId, serie) ?: TipoBlanco.PRECISION
+        val calibre = calibresPara(inscripcionId).second
+        viewModelScope.launch {
+            procesandoFoto = true
+            try {
+                val (bmp, d) = withContext(Dispatchers.Default) {
+                    val bmp = reducir(original, 3000)
+                    bmp to analizar(bmp, tipo, calibre.mm, porSerie(inscripcionId))
+                }
+                foto = FotoSerie(inscripcionId, serie, bmp, d, guardada = false)
+                pantalla = Pantalla.RevisarFoto(inscripcionId, serie)
+            } catch (e: OutOfMemoryError) {
+                mensaje = "No hay memoria suficiente para analizar la foto"
+            } finally {
+                procesandoFoto = false
+            }
+        }
+    }
+
+    /** Abre la foto guardada de una serie. */
+    fun verFoto(inscripcionId: Int, serie: Int) {
+        val cid = estado.paquete?.competicionId ?: return
+        viewModelScope.launch {
+            procesandoFoto = true
+            try {
+                val cargada = withContext(Dispatchers.IO) { fotos.cargar(cid, inscripcionId, serie) }
+                if (cargada == null) { mensaje = "No se puede abrir la foto"; return@launch }
+                val (bmp, guardada) = cargada
+                val d = guardada ?: withContext(Dispatchers.Default) {
+                    analizar(bmp, tipoBlanco(inscripcionId, serie) ?: TipoBlanco.PRECISION,
+                        calibresPara(inscripcionId).second.mm, porSerie(inscripcionId))
+                }
+                foto = FotoSerie(inscripcionId, serie, bmp, d, guardada = true)
+                pantalla = Pantalla.RevisarFoto(inscripcionId, serie)
+            } finally {
+                procesandoFoto = false
+            }
+        }
+    }
+
+    /** El árbitro cambia el tipo de blanco o el calibre: se vuelve a analizar la foto. */
+    fun reanalizar(tipo: TipoBlanco, calibre: Calibre) {
+        val f = foto ?: return
+        calibres[f.inscripcionId] = calibre
+        viewModelScope.launch {
+            procesandoFoto = true
+            try {
+                val d = withContext(Dispatchers.Default) { analizar(f.bitmap, tipo, calibre.mm, porSerie(f.inscripcionId)) }
+                foto = FotoSerie(f.inscripcionId, f.serie, f.bitmap, d, f.guardada)
+            } finally {
+                procesandoFoto = false
+            }
+        }
+    }
+
+    /**
+     * Anota la serie con los impactos que ha dejado el árbitro (de mayor a menor;
+     * los que faltan son ceros) y guarda la foto en la tablet.
+     */
+    fun aceptarFoto(impactos: List<Impacto>) {
+        val f = foto ?: return
+        val p = estado.paquete ?: return
+        val pu = p.puesto(f.inscripcionId) ?: return
+        val m = p.modalidades[pu.modalidadId] ?: return
+        if (impactos.size > m.porSerie) {
+            mensaje = "Hay ${impactos.size} impactos y la serie es de ${m.porSerie}"
+            return
+        }
+        val valores = impactos.sortedWith(compareByDescending<Impacto> { it.valor }.thenByDescending { it.interior })
+        val primero = f.serie * m.porSerie + 1
+        for (k in 0 until m.porSerie) {
+            val n = primero + k
+            if (n > m.disparos) break
+            val i = valores.getOrNull(k)
+            val decimas = (i?.valor ?: 0) * 10
+            anotar(f.inscripcionId, n, decimas.coerceAtMost(m.maxDecimas), i?.interior == true && m.tieneInteriores)
+        }
+        val cid = p.competicionId
+        val d = f.deteccion.copy(impactos = valores)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                if (f.guardada) fotos.guardarDeteccion(cid, f.inscripcionId, f.serie, d)
+                else fotos.guardar(cid, f.inscripcionId, f.serie, f.bitmap, d)
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { mensaje = "La serie está anotada, pero no se ha podido guardar la foto" }
+            }
+            withContext(Dispatchers.Main) { versionFotos++ }
+        }
+        foto = null
+        pantalla = Pantalla.Puntuar(f.inscripcionId)
+    }
+
+    fun cerrarFoto() {
+        val f = foto
+        foto = null
+        pantalla = f?.let { Pantalla.Puntuar(it.inscripcionId) } ?: (pantalla.let {
+            when (it) {
+                is Pantalla.Camara -> Pantalla.Puntuar(it.inscripcionId)
+                is Pantalla.RevisarFoto -> Pantalla.Puntuar(it.inscripcionId)
+                else -> Pantalla.Entradas
+            }
+        })
+    }
+
+    private fun reducir(b: Bitmap, lado: Int): Bitmap {
+        val mayor = maxOf(b.width, b.height)
+        if (mayor <= lado) return b
+        val f = lado.toDouble() / mayor
+        val r = Bitmap.createScaledBitmap(b, (b.width * f).toInt(), (b.height * f).toInt(), true)
+        if (r !== b) b.recycle()
+        return r
+    }
+
+    private fun analizar(b: Bitmap, tipo: TipoBlanco, calibreMm: Double, esperados: Int): Deteccion {
+        val px = IntArray(b.width * b.height)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return Detector.detectar(Gris.deArgb(b.width, b.height, px), tipo, calibreMm, esperados)
     }
 
     fun enviarAhora() {
