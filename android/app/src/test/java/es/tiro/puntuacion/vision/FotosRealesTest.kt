@@ -2,7 +2,7 @@ package es.tiro.puntuacion.vision
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import javax.imageio.ImageIO
+import java.util.zip.GZIPInputStream
 import kotlin.math.hypot
 
 /**
@@ -11,9 +11,19 @@ import kotlin.math.hypot
  */
 class FotosRealesTest {
     private fun detectar(nombre: String, tipo: TipoBlanco): Deteccion {
-        val img = ImageIO.read(javaClass.getResourceAsStream("/blancos/$nombre")!!)
-        val argb = img.getRGB(0, 0, img.width, img.height, null, 0, img.width)
-        return Detector.detectar(Gris.deArgb(img.width, img.height, argb), tipo, 5.6, 5)
+        // Escala de grises en PGM comprimido (las pruebas de Android no tienen javax.imageio)
+        val datos = GZIPInputStream(javaClass.getResourceAsStream("/blancos/$nombre")!!).readBytes()
+        var pos = 0
+        fun token(): String {
+            while (datos[pos].toInt().toChar().isWhitespace()) pos++
+            val ini = pos
+            while (!datos[pos].toInt().toChar().isWhitespace()) pos++
+            return String(datos, ini, pos - ini)
+        }
+        check(token() == "P5")
+        val w = token().toInt(); val h = token().toInt(); token()
+        pos++
+        return Detector.detectar(Gris(w, h, datos.copyOfRange(pos, pos + w * h)), tipo, 5.6, 5)
     }
 
     private fun comprobar(d: Deteccion, agujeros: List<Pair<Int, Int>>, minimo: Int, maxFalsos: Int) {
@@ -28,7 +38,7 @@ class FotosRealesTest {
             773 to 1306, 972 to 1283, 940 to 1454, 811 to 1472, 840 to 1507, 737 to 1529,
             708 to 1479, 974 to 1483, 908 to 1571, 770 to 1620, 958 to 1350, 910 to 1237,
         )
-        comprobar(detectar("precision-1.jpg", TipoBlanco.PRECISION), agujeros, minimo = 9, maxFalsos = 1)
+        comprobar(detectar("precision-1.pgm.gz", TipoBlanco.PRECISION), agujeros, minimo = 9, maxFalsos = 1)
     }
 
     @Test fun velocidad() {
@@ -36,6 +46,6 @@ class FotosRealesTest {
             962 to 1095, 843 to 1365, 933 to 1396, 1071 to 1384, 666 to 1445, 866 to 1444,
             846 to 1503, 804 to 1520, 960 to 1504, 743 to 1616, 901 to 1637, 762 to 1693, 760 to 1732,
         )
-        comprobar(detectar("velocidad-1.jpg", TipoBlanco.VELOCIDAD), agujeros, minimo = 11, maxFalsos = 1)
+        comprobar(detectar("velocidad-1.pgm.gz", TipoBlanco.VELOCIDAD), agujeros, minimo = 11, maxFalsos = 1)
     }
 }
