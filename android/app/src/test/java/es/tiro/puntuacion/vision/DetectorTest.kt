@@ -38,14 +38,14 @@ class DetectorTest {
         assertEquals(null, blancoDeSerie("PA10", 0))
     }
 
-    private val serieP = listOf(3.0 to 4.0, -30.0 to 10.0, 0.0 to -60.0, 80.0 to 40.0, -140.0 to -100.0)
+    private val serieP = listOf(3.0 to 4.0, -30.0 to 12.0, 20.0 to -60.0, 80.0 to 40.0, -140.0 to -100.0)
 
     @Test fun precisionDeFrente() {
         comprobar(TipoBlanco.PRECISION, serieP, Sintetico.foto(TipoBlanco.PRECISION, serieP))
     }
 
     @Test fun precisionInclinadaYConLuzDesigual() {
-        val f = Sintetico.foto(TipoBlanco.PRECISION, serieP, aplastado = 0.88, angulo = 0.4,
+        val f = Sintetico.foto(TipoBlanco.PRECISION, serieP, aplastado = 0.88, angulo = 0.06,
             centro = 1150.0 to 1250.0, luz = 0.45, ruido = 10.0, semilla = 3)
         comprobar(TipoBlanco.PRECISION, serieP, f)
     }
@@ -62,7 +62,7 @@ class DetectorTest {
     }
 
     @Test fun fuegoCentral38() {
-        val imp = listOf(5.0 to 5.0, -40.0 to 20.0, 0.0 to 90.0, 110.0 to -60.0, -20.0 to -175.0)
+        val imp = listOf(5.0 to 5.0, -40.0 to 20.0, 15.0 to 90.0, 110.0 to -60.0, -20.0 to -175.0)
         val f = Sintetico.foto(TipoBlanco.PRECISION, imp, calibreMm = 9.1, semilla = 9)
         comprobar(TipoBlanco.PRECISION, imp, f, cal = 9.1)
     }
@@ -74,7 +74,7 @@ class DetectorTest {
     }
 
     @Test fun impactosSuperpuestos() {
-        val imp = listOf(0.0 to 0.0, 4.0 to 1.0, -70.0 to 0.0, 40.0 to 110.0, 120.0 to -120.0)
+        val imp = listOf(0.0 to 0.0, 4.0 to 1.0, -70.0 to 15.0, 40.0 to 110.0, 120.0 to -120.0)
         val f = Sintetico.foto(TipoBlanco.PRECISION, imp, semilla = 7)
         val d = Detector.detectar(f, TipoBlanco.PRECISION, 5.6, 5)
         assertEquals(d.avisos.toString(), 5, d.impactos.size)

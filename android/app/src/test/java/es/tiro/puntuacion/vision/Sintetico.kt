@@ -51,7 +51,7 @@ object Sintetico {
                     val d = hypot(u - iu, v - iv)
                     if (d < rAgujero) {
                         c = if (hypot(iu, iv) < rn || negro) {
-                            if (d > rAgujero - 0.9) 185 else 75
+                            if (d > rAgujero - 0.9) 185 else 6
                         } else 50
                     }
                 }

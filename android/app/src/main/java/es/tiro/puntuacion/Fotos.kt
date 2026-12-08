@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Environment
+import es.tiro.puntuacion.vision.AnilloMedido
 import es.tiro.puntuacion.vision.Deteccion
 import es.tiro.puntuacion.vision.Elipse
 import es.tiro.puntuacion.vision.Impacto
@@ -75,6 +76,9 @@ class Fotos(context: Context) {
                     .put("interior", it.interior).put("dudoso", it.dudoso).put("manual", it.manual)
             }))
             .put("avisos", JSONArray(d.avisos))
+            .put("anillos", JSONArray(d.anillos.map {
+                JSONObject().put("r", it.radioMm).put("ox", it.ox).put("oy", it.oy).put("coef", JSONArray(it.coef))
+            }))
 
         fun deJson(o: JSONObject): Deteccion {
             val e = if (o.isNull("elipse")) null else o.getJSONObject("elipse").let {
@@ -88,7 +92,14 @@ class Fotos(context: Context) {
                 }
             }
             val av = o.getJSONArray("avisos").let { a -> (0 until a.length()).map { a.getString(it) } }
-            return Deteccion(TipoBlanco.valueOf(o.getString("tipo")), o.getDouble("calibre"), e, imp, av)
+            val an = o.optJSONArray("anillos")?.let { a ->
+                (0 until a.length()).map { i ->
+                    val it = a.getJSONObject(i)
+                    val c = it.getJSONArray("coef")
+                    AnilloMedido(it.getDouble("r"), it.getDouble("ox"), it.getDouble("oy"), (0 until c.length()).map { c.getDouble(it) })
+                }
+            } ?: emptyList()
+            return Deteccion(TipoBlanco.valueOf(o.getString("tipo")), o.getDouble("calibre"), e, imp, av, an)
         }
     }
 }

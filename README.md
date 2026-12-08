@@ -56,8 +56,11 @@ tiene un botón **📷 Foto**. El teclado sigue igual: el árbitro elige en cada
 
 1. Se encuadra el blanco con la guía (el cuadro es el cartón y el círculo la zona negra) y se hace la foto.
    El botón de luz enciende el flash de la tablet si hace falta.
-2. La app busca la zona negra para situar el centro y la escala (corrige una ligera inclinación),
-   localiza los agujeros y calcula su valor: si el borde del agujero toca la línea, vale el valor superior.
+2. La app busca la zona negra y mide las líneas blancas de los anillos para situar el centro y la escala
+   (corrige la perspectiva y el papel algo doblado). Dentro del negro los agujeros se reconocen por el
+   anillo claro del papel roto; los parches negros grandes y los números impresos se ignoran (un
+   impacto justo encima de un número hay que añadirlo a mano). Calcula el valor de cada impacto: si
+   el borde del agujero toca la línea, vale el valor superior.
    El tamaño del agujero depende del calibre: .22 LR (5,6 mm) o, en fuego central, .32, .38 o 9 mm (se elige en
    la pantalla y la app lo recuerda para ese tirador).
 3. Se muestran los impactos sobre la foto, con el borde del negro y el anillo del 10 tal como los ha medido.

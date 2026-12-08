@@ -97,6 +97,38 @@ data class Elipse(val cx: Double, val cy: Double, val a: Double, val b: Double, 
     fun pxPorMm(radioNegroMm: Double) = kotlin.math.sqrt(a * b) / radioNegroMm
 }
 
+/**
+ * Una línea de anillo medida en la foto: elipse (cónica) en píxeles de la foto, con origen en
+ * (ox, oy): a·x² + 2b·xy + c·y² − 2qx·x − 2qy·y + k = R² en los puntos de la línea.
+ * Con varias se corrige la perspectiva y el papel doblado mejor que con una sola elipse.
+ */
+data class AnilloMedido(val radioMm: Double, val ox: Double, val oy: Double, val coef: List<Double>) {
+    /** Distancia en mm al centro según este anillo (exacta cerca de la línea). */
+    fun radio(x: Double, y: Double): Double {
+        val dx = x - ox
+        val dy = y - oy
+        val v = coef[0] * dx * dx + 2 * coef[1] * dx * dy + coef[2] * dy * dy - 2 * coef[3] * dx - 2 * coef[4] * dy + coef[5]
+        return kotlin.math.sqrt(kotlin.math.max(0.0, v))
+    }
+}
+
+/** Distancia al centro (mm) usando los anillos medidos más próximos; si no hay, la elipse. */
+fun distanciaMm(x: Double, y: Double, elipse: Elipse, tipo: TipoBlanco, anillos: List<AnilloMedido>): Double {
+    if (anillos.size < 2) {
+        val (u, v) = elipse.aMm(x, y, tipo.radioNegroMm)
+        return hypot(u, v)
+    }
+    var sw = 0.0
+    var sd = 0.0
+    for (a in anillos) {
+        val r = a.radio(x, y)
+        val peso = 1.0 / ((kotlin.math.abs(r - a.radioMm) + 1.0) * (kotlin.math.abs(r - a.radioMm) + 1.0))
+        sw += peso
+        sd += peso * r
+    }
+    return sd / sw
+}
+
 data class Impacto(
     /** Centro en píxeles de la foto. */
     val x: Double,
@@ -115,12 +147,12 @@ data class Deteccion(
     val elipse: Elipse?,
     val impactos: List<Impacto>,
     val avisos: List<String>,
+    val anillos: List<AnilloMedido> = emptyList(),
 ) {
     /** Crea un impacto en el punto de la foto que toca el árbitro. */
     fun impactoEn(x: Double, y: Double): Impacto? {
         val e = elipse ?: return null
-        val (u, v) = e.aMm(x, y, tipo.radioNegroMm)
-        val d = hypot(u, v)
+        val d = distanciaMm(x, y, e, tipo, anillos)
         return Impacto(x, y, d, tipo.valor(d, calibreMm), tipo.interior(d, calibreMm),
             dudoso = false, manual = true)
     }

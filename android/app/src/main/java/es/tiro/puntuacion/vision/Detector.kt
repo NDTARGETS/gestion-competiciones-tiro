@@ -64,6 +64,11 @@ class Gris(val ancho: Int, val alto: Int, val px: ByteArray) {
 object Detector {
     private const val PX_POR_MM_OBJETIVO = 3.0
 
+    /** Solo para pruebas: recibe las máscaras intermedias. */
+    internal var depurar: ((nombre: String, m: BooleanArray, w: Int, h: Int) -> Unit)? = null
+    internal var traza: ((String) -> Unit)? = null
+    internal var depurarPuntos: ((List<Triple<Double, Double, Double>>) -> Unit)? = null
+
     fun detectar(foto: Gris, tipo: TipoBlanco, calibreMm: Double, disparosEsperados: Int = 5): Deteccion {
         val avisos = mutableListOf<String>()
         val sinBlanco = Deteccion(tipo, calibreMm, null, emptyList(),
@@ -86,7 +91,19 @@ object Detector {
         val y1 = min(foto.alto, (elipseAprox.cy + rPx).toInt())
         val rec = foto.reducir(g, x0, y0, x1, y1)
         val centroRec = ((elipseAprox.cx - x0) / g) to ((elipseAprox.cy - y0) / g)
-        val eRec = buscarNegro(rec, centroRec) ?: return sinBlanco
+        val eNegro = buscarNegro(rec, centroRec) ?: return sinBlanco
+        // Afinar centro y escala con las líneas de los anillos (más preciso que el borde del negro)
+        // Dos pasadas: la segunda busca las líneas alrededor de la elipse ya corregida
+        var ajuste = refinarConAnillos(rec, eNegro, tipo)
+        ajuste?.let { primero -> refinarConAnillos(rec, primero.first, tipo)?.let { ajuste = it } }
+        val eRec = ajuste?.first ?: eNegro
+        val anillosMedidos = ajuste?.second.orEmpty().map { (r, ox, oy, coef) ->
+            // de píxeles del recorte a píxeles de la foto: x_rec = (x - x0)/g - 0.5
+            val gg = g.toDouble()
+            val a = coef[0] / (gg * gg); val b = coef[1] / (gg * gg); val c = coef[2] / (gg * gg)
+            AnilloMedido(r, x0 + (ox + 0.5) * gg, y0 + (oy + 0.5) * gg,
+                listOf(a, b, c, coef[3] / gg, coef[4] / gg, coef[5]))
+        }
         val elipse = eRec.escalar(g.toDouble(), x0.toDouble(), y0.toDouble())
         if (eRec.b / eRec.a < 0.8) avisos += "La foto está muy inclinada: hazla más de frente."
         val bordes = listOf(1.0 to 0.0, -1.0 to 0.0, 0.0 to 1.0, 0.0 to -1.0).map { (du, dv) ->
@@ -95,44 +112,74 @@ object Detector {
         if (bordes.any { (bx, by) -> bx < 0 || by < 0 || bx >= foto.ancho || by >= foto.alto })
             avisos += "Parte del blanco queda fuera de la foto."
 
+        /** Distancia al centro (mm) de un punto del recorte. */
+        val radioRec = { x: Double, y: Double -> distanciaMm(x0 + (x + 0.5) * g, y0 + (y + 0.5) * g, elipse, tipo, anillosMedidos) }
+
         // 3. Puntos anómalos
         val pxmmRec = eRec.pxPorMm(tipo.radioNegroMm)
         val agujeroPx = calibreMm * 0.9 * pxmmRec
-        val (anomalos, contraste, zonaNegra) = anomalias(rec, eRec, tipo, calibreMm)
+        val an = anomalias(rec, eRec, tipo, calibreMm)
+        val contraste = an.contraste
         if (contraste < 40) avisos += "Hay poco contraste. Mejora la luz o evita reflejos."
 
         // 4. Limpieza
         val w = rec.ancho
         val h = rec.alto
         val areaAgujero = PI * (agujeroPx / 2) * (agujeroPx / 2)
-        var m = Morfo.cerrar(anomalos, w, h, max(1, (agujeroPx * 0.12).roundToInt()))
-        // Solo dentro del negro: allí el agujero se ve como un anillo de papel roto
-        val relleno = Morfo.rellenarHuecos(m, w, h, (areaAgujero * 1.5).toInt())
-        for (i in m.indices) if (relleno[i] && zonaNegra[i]) m[i] = true
-        m = Morfo.abrir(m, w, h, max(1, (agujeroPx * 0.22).roundToInt()))
+        // Núcleo oscuro (se ve el fondo por el agujero), sin los bordes finos que deja la cámara
+        // junto a las líneas y números blancos
+        val nucleo = Morfo.abrir(an.nucleo, w, h, 1)
+        // Parches negros (tapan agujeros de series anteriores): manchas negras grandes. Se ignoran.
+        val parche = BooleanArray(w * h)
+        for (c in Morfo.componentes(nucleo, w, h)) {
+            if (c.area > areaAgujero * 2.5) c.pixeles?.forEach { parche[it] = true }
+        }
+        val parcheAmpliado = Morfo.dilatar(parche, w, h, max(1, (1.0 * pxmmRec).roundToInt()))
+        depurar?.invoke("1-anomalos", an.anomalo, w, h)
+        depurar?.invoke("2-nucleo", nucleo, w, h)
+        depurar?.invoke("2b-parches", parcheAmpliado, w, h)
 
-        // 5. Manchas -> impactos
-        val impactos = mutableListOf<Impacto>()
+        data class Candidato(val cx: Double, val cy: Double, val n: Int, val dudoso: Boolean)
+        val candidatos = mutableListOf<Candidato>()
+
+        // 5a. Dentro del negro: el agujero es un anillo claro (papel roto) con el centro más oscuro
+        // que la tinta (se ve el fondo). Se busca con un filtro "anillo menos centro".
+        for ((x, y, doble) in agujerosEnNegro(rec, an, parcheAmpliado, eRec, tipo, calibreMm, pxmmRec, radioRec)) {
+            candidatos += Candidato(x, y, if (doble) 2 else 1, doble)
+        }
+
+        // 5b. En la zona blanca: manchas oscuras del tamaño del agujero
+        var m = BooleanArray(w * h) { !an.zonaNegra[it] && an.anomalo[it] && !parcheAmpliado[it] }
+        m = Morfo.cerrar(m, w, h, max(1, (agujeroPx * 0.12).roundToInt()))
+        m = Morfo.abrir(m, w, h, max(1, (agujeroPx * 0.22).roundToInt()))
+        depurar?.invoke("3-limpio", m, w, h)
         for (c in Morfo.componentes(m, w, h)) {
             val area = c.area.toDouble()
             if (area < areaAgujero * 0.35) continue
             if (area > areaAgujero * 9) continue // sombra, pegatina o similar
             val elong = c.elongacion()
-            // Líneas largas (p. ej. las líneas blancas de puntería del blanco de velocidad)
             if (elong > 3.5 && area > areaAgujero * 2.5) continue
+            if (enNumero(c.cx, c.cy, eRec, tipo, pxmmRec, radioRec) && area < areaAgujero * 0.8) continue
             val n = (area / (areaAgujero * 0.95)).roundToInt().coerceIn(1, 5)
             val centros = if (n == 1) listOf(c.cx to c.cy) else c.dividir(n)
-            for ((cx, cy) in centros) {
-                val fx = x0 + (cx + 0.5) * g
-                val fy = y0 + (cy + 0.5) * g
-                val (u, v) = elipse.aMm(fx, fy, tipo.radioNegroMm)
-                val d = hypot(u, v)
-                if (d > tipo.radioPuntuableMm + calibreMm + 15) continue
-                impactos += Impacto(
-                    fx, fy, d, tipo.valor(d, calibreMm), tipo.interior(d, calibreMm),
-                    dudoso = n > 1 || (n == 1 && elong > 1.8) || tipo.cercaDeLinea(d, calibreMm),
-                )
+            // Un agujero en el borde del negro ya puede estar contado por su parte negra
+            for ((x, y) in centros) {
+                if (candidatos.any { hypot(it.cx - x, it.cy - y) < agujeroPx * 0.8 }) continue
+                candidatos += Candidato(x, y, n, n > 1 || (n == 1 && elong > 1.8))
             }
+        }
+
+        // 6. Puntuación
+        val impactos = mutableListOf<Impacto>()
+        for (cand in candidatos) {
+            val fx = x0 + (cand.cx + 0.5) * g
+            val fy = y0 + (cand.cy + 0.5) * g
+            val d = distanciaMm(fx, fy, elipse, tipo, anillosMedidos)
+            if (d > tipo.radioPuntuableMm + calibreMm + 15) continue
+            impactos += Impacto(
+                fx, fy, d, tipo.valor(d, calibreMm), tipo.interior(d, calibreMm),
+                dudoso = cand.dudoso || tipo.cercaDeLinea(d, calibreMm),
+            )
         }
         impactos.sortWith(compareByDescending<Impacto> { it.valor }.thenBy { it.distanciaMm })
         when {
@@ -141,7 +188,95 @@ object Detector {
             impactos.size > disparosEsperados -> avisos +=
                 "He encontrado ${impactos.size} impactos y la serie es de $disparosEsperados. Quita los que sobren tocándolos."
         }
-        return Deteccion(tipo, calibreMm, elipse, impactos, avisos)
+        return Deteccion(tipo, calibreMm, elipse, impactos, avisos, anillosMedidos)
+    }
+
+    /**
+     * ¿Está el punto sobre uno de los números impresos? Van en los ejes (blanco derecho en la foto),
+     * en medio de cada anillo: precisión del 1 al 9 en los cuatro ejes; velocidad del 5 al 9 en el vertical.
+     */
+    private fun enNumero(x: Double, y: Double, e: Elipse, tipo: TipoBlanco, pxmm: Double, radio: (Double, Double) -> Double): Boolean {
+        val lateralX = kotlin.math.abs(x - e.cx) / pxmm  // distancia al eje vertical
+        val lateralY = kotlin.math.abs(y - e.cy) / pxmm  // distancia al eje horizontal
+        val lateral = if (tipo == TipoBlanco.PRECISION) min(lateralX, lateralY) else lateralX
+        val medio = if (tipo == TipoBlanco.PRECISION) 6.5 else 6.0
+        if (lateral > medio) return false
+        val r = radio(x, y)
+        val centros = tipo.anillos.zipWithNext { a, b -> (a.second + b.second) / 2 } +
+            (tipo.anillos.last().second - if (tipo == TipoBlanco.PRECISION) 12.5 else 20.0)
+        return centros.any { kotlin.math.abs(r - it) < medio }
+    }
+
+    /**
+     * Agujeros dentro del negro. En la foto se ven como un anillo claro (el papel roto), a veces
+     * incompleto, del tamaño del calibre, con el centro oscuro. Se buscan las manchas claras de ese
+     * tamaño que no son líneas de anillo ni números, y se ajusta un círculo para hallar el centro.
+     */
+    private fun agujerosEnNegro(
+        img: Gris, an: Anomalias, parche: BooleanArray, e: Elipse, tipo: TipoBlanco,
+        calibreMm: Double, pxmm: Double, radio: (Double, Double) -> Double,
+    ): List<Triple<Double, Double, Boolean>> {
+        val w = img.ancho
+        val h = img.alto
+        val rn = tipo.radioNegroMm
+        val calPx = calibreMm * pxmm
+        val margen = calibreMm * 0.3
+        var m = BooleanArray(w * h) { i ->
+            an.anomalo[i] && an.zonaNegra[i] && !parche[i] && run {
+                val (u, v) = e.aMm((i % w).toDouble(), (i / w).toDouble(), rn)
+                hypot(u, v) < rn - margen
+            }
+        }
+        m = Morfo.cerrar(m, w, h, 1)
+        val areaDisco = PI * (calPx * 0.45) * (calPx * 0.45)
+        val res = ArrayList<Triple<Double, Double, Boolean>>()
+        for (c in Morfo.componentes(m, w, h)) {
+            val tam = max(c.x1 - c.x0 + 1, c.y1 - c.y0 + 1).toDouble()
+            if (c.area < areaDisco * 0.06) continue
+            if (tam < calPx * 0.35 || tam > calPx * 2.6) continue
+            if (c.area > areaDisco * 2.2) continue
+            if (enNumero(c.cx, c.cy, e, tipo, pxmm, radio)) continue
+            val px = c.pixeles ?: continue
+            if (tam <= calPx * 1.5) {
+                if (c.elongacion() > 3.2) continue // trozo de línea de anillo
+                val (x, y) = centroCirculo(px, w, calPx / 2) ?: (c.cx to c.cy)
+                res += Triple(x, y, false)
+            } else {
+                if (c.elongacion() > 4) continue // trozo de línea
+                res += c.dividir(2).map { Triple(it.first, it.second, true) }
+            }
+        }
+        // Trozos del mismo anillo: se juntan
+        val unidos = ArrayList<Triple<Double, Double, Boolean>>()
+        for (p in res) {
+            val k = unidos.indexOfFirst { !it.third && !p.third && hypot(it.first - p.first, it.second - p.second) < calPx * 0.8 }
+            if (k < 0) unidos += p
+            else unidos[k] = Triple((unidos[k].first + p.first) / 2, (unidos[k].second + p.second) / 2, false)
+        }
+        return unidos
+    }
+
+    /** Centro del círculo que mejor pasa por los píxeles (ajuste de Kåsa); null si no parece un agujero. */
+    private fun centroCirculo(px: IntArray, w: Int, radioEsperado: Double): Pair<Double, Double>? {
+        if (px.size < 8) return null
+        var mx = 0.0; var my = 0.0
+        for (p in px) { mx += p % w; my += p / w }
+        mx /= px.size; my /= px.size
+        var suu = 0.0; var svv = 0.0; var suv = 0.0; var suuu = 0.0; var svvv = 0.0; var suvv = 0.0; var svuu = 0.0
+        for (p in px) {
+            val u = p % w - mx; val v = p / w - my
+            suu += u * u; svv += v * v; suv += u * v
+            suuu += u * u * u; svvv += v * v * v; suvv += u * v * v; svuu += v * u * u
+        }
+        val det = suu * svv - suv * suv
+        if (kotlin.math.abs(det) < 1e-9) return null
+        val b1 = 0.5 * (suuu + suvv)
+        val b2 = 0.5 * (svvv + svuu)
+        val uc = (b1 * svv - b2 * suv) / det
+        val vc = (suu * b2 - suv * b1) / det
+        val r = sqrt(uc * uc + vc * vc + (suu + svv) / px.size)
+        if (r < radioEsperado * 0.5 || r > radioEsperado * 1.6) return null
+        return (mx + uc) to (my + vc)
     }
 
     /** Zona negra: componente oscura grande y redonda. Si hay [cerca], la más próxima a ese punto. */
@@ -157,7 +292,9 @@ object Detector {
         var mejorNota = Double.NEGATIVE_INFINITY
         for (c in Morfo.componentes(oscuro, w, h, conPixeles = true)) {
             if (c.area < total * 0.004) continue
-            if (c.x0 == 0 || c.y0 == 0 || c.x1 == w - 1 || c.y1 == h - 1) continue
+            // Puede rozar el borde de la foto (el negro del blanco de velocidad es casi todo el cartón)
+            val enBorde = c.pixeles?.count { val x = it % w; val y = it / w; x == 0 || y == 0 || x == w - 1 || y == h - 1 } ?: 0
+            if (enBorde > sqrt(c.area.toDouble()) * 0.35) continue
             val lleno = c.rellena(w)
             val e = lleno.elipse() ?: continue
             val solidez = lleno.area / (PI * e.a * e.b)
@@ -170,7 +307,20 @@ object Detector {
     }
 
     /** Marca los píxeles que no encajan con el blanco esperado. Devuelve también el contraste. */
-    private fun anomalias(img: Gris, e: Elipse, tipo: TipoBlanco, calibreMm: Double): Triple<BooleanArray, Int, BooleanArray> {
+    private class Anomalias(
+        /** No encaja con el blanco esperado. */
+        val anomalo: BooleanArray,
+        /** Claro dentro del negro, incluidas las líneas blancas de los anillos. */
+        val claro: BooleanArray,
+        val negroLocal: IntArray,
+        val blancoLocal: IntArray,
+        /** Más oscuro que la tinta negra: se ve el fondo a través del agujero. */
+        val nucleo: BooleanArray,
+        val zonaNegra: BooleanArray,
+        val contraste: Int,
+    )
+
+    private fun anomalias(img: Gris, e: Elipse, tipo: TipoBlanco, calibreMm: Double): Anomalias {
         val w = img.ancho
         val h = img.alto
         val t = otsu(img.px)
@@ -204,9 +354,14 @@ object Detector {
             locB[by * gw + bx] = media(sB, cB, bx, by, blancoGlobal)
         }
         val rNegro = tipo.radioNegroMm
+        val lineasNegro = (tipo.anillos.map { it.second } + tipo.radioInteriorMm).filter { it < rNegro - 1 }
         val rMax = tipo.radioPuntuableMm + calibreMm + 15
         val out = BooleanArray(w * h)
         val zonaNegra = BooleanArray(w * h)
+        val nucleo = BooleanArray(w * h)
+        val claro = BooleanArray(w * h)
+        val negroLocal = IntArray(w * h)
+        val blancoLocal = IntArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
             val (u, v) = e.aMm(x.toDouble(), y.toDouble(), rNegro)
             val r = hypot(u, v)
@@ -217,9 +372,202 @@ object Detector {
             val b = locB[k]
             val c = max(20, b - n)
             val g = img.at(x, y)
-            out[y * w + x] = if (r < rNegro) g > n + c * 0.38 else g < b - c * 0.45
+            val i = y * w + x
+            negroLocal[i] = n
+            blancoLocal[i] = b
+            if (r < rNegro) {
+                nucleo[i] = g < min(n * 0.5, n - 10.0)
+                // Las líneas blancas de los anillos dentro del negro no cuentan
+                val enLinea = lineasNegro.any { kotlin.math.abs(r - it) < 1.2 }
+                claro[i] = g > n + c * 0.3
+                out[i] = claro[i] && !enLinea
+            } else {
+                out[i] = g < b - c * 0.45
+                nucleo[i] = out[i]
+            }
         }
-        return Triple(out, blancoGlobal - negroGlobal, zonaNegra)
+        return Anomalias(out, claro, negroLocal, blancoLocal, nucleo, zonaNegra, blancoGlobal - negroGlobal)
+    }
+
+    /**
+     * Busca las líneas blancas de los anillos dentro del negro (radios conocidos) y ajusta a todas
+     * a la vez una familia de elipses concéntricas: (p - c)ᵀ M (p - c) = R².
+     */
+    internal fun refinarConAnillos(img: Gris, e: Elipse, tipo: TipoBlanco):
+        Pair<Elipse, List<Cuadrupla>>? {
+        val rn = tipo.radioNegroMm
+        val radios = (tipo.anillos.map { it.second } + tipo.radioInteriorMm).filter { it < rn - 3 }
+        if (radios.size < 2) return null
+        fun muestra(x: Double, y: Double): Double {
+            val xi = x.toInt(); val yi = y.toInt()
+            if (xi < 0 || yi < 0 || xi >= img.ancho - 1 || yi >= img.alto - 1) return -1.0
+            val fx = x - xi; val fy = y - yi
+            return img.at(xi, yi) * (1 - fx) * (1 - fy) + img.at(xi + 1, yi) * fx * (1 - fy) +
+                img.at(xi, yi + 1) * (1 - fx) * fy + img.at(xi + 1, yi + 1) * fx * fy
+        }
+        data class Punto(val x: Double, val y: Double, val r: Double)
+        var puntos = mutableListOf<Punto>()
+        val busqueda = 4.0
+        val medioGrosor = if (tipo == TipoBlanco.VELOCIDAD) 0.37 else 0.17
+        for (paso in 0 until 120) {
+            val th = paso * 2 * PI / 120
+            val ct = kotlin.math.cos(th); val st = kotlin.math.sin(th)
+            for (r in radios) {
+                var mejor = -1.0; var sMejor = 0.0; var minimo = 999.0
+                var s = r - busqueda
+                while (s <= r + busqueda) {
+                    val (px, py) = e.aPx(s * ct, s * st, rn)
+                    val v = muestra(px, py)
+                    if (v < 0) { mejor = -1.0; break }
+                    if (v > mejor) { mejor = v; sMejor = s }
+                    if (v < minimo) minimo = v
+                    s += 0.2
+                }
+                if (mejor < 0 || mejor - minimo < 30) continue
+                val (px, py) = e.aPx(sMejor * ct, sMejor * st, rn)
+                // El centro de la línea está medio grosor por dentro del radio reglamentario
+                puntos += Punto(px - e.cx, py - e.cy, r - medioGrosor)
+            }
+        }
+        var res: DoubleArray? = null
+        repeat(3) {
+            if (puntos.size < 20) { traza?.invoke("refinar: pocos puntos ${puntos.size}"); return null }
+            val sol = ajustarConicas(puntos.map { Triple(it.x, it.y, it.r) }) ?: return null
+            res = sol
+            // Quitar puntos que no encajan (impactos, números, parches)
+            val err = puntos.map { p -> kotlin.math.abs(radioConica(sol, p.x, p.y) - p.r) }
+            val med = err.sorted()[err.size / 2]
+            val limite = max(0.6, med * 3)
+            puntos = puntos.filterIndexed { i, _ -> err[i] <= limite }.toMutableList()
+        }
+        val sol = res ?: return null
+        depurarPuntos?.invoke(puntos.map { Triple(it.x + e.cx, it.y + e.cy, it.r) })
+        // Además, cada anillo por separado (para corregir perspectiva y papel doblado)
+        val porAnillo = ArrayList<Cuadrupla>()
+        for (r in radios) {
+            val rLinea = r - medioGrosor
+            var pr = puntos.filter { it.r == rLinea }
+            var solR: DoubleArray? = null
+            for (vuelta in 0 until 2) {
+                if (pr.size < 15) { solR = null; break }
+                val sR = ajustarAnillo(pr.map { it.x to it.y }, rLinea) ?: break
+                solR = sR
+                val err = pr.map { p -> kotlin.math.abs(radioConica(sR, p.x, p.y) - p.r) }
+                val med = err.sorted()[err.size / 2]
+                pr = pr.filterIndexed { i, _ -> err[i] <= max(0.4, med * 3) }
+            }
+            val sR = solR ?: continue
+            if (sR[0] <= 0 || sR[0] * sR[2] - sR[1] * sR[1] <= 0) continue
+            porAnillo += Cuadrupla(rLinea, e.cx, e.cy, sR.toList())
+        }
+        val (a, b, c, qx, qy) = sol
+        val det = a * c - b * b
+        if (a <= 0 || det <= 0) return null
+        val cx = (c * qx - b * qy) / det
+        val cy = (a * qy - b * qx) / det
+        val m = (a + c) / 2
+        val d = sqrt(((a - c) / 2) * ((a - c) / 2) + b * b)
+        val lMax = m + d
+        val lMin = m - d
+        if (lMin <= 0) return null
+        // Eje mayor: dirección del autovalor pequeño
+        val ang = 0.5 * atan2(2 * b, a - c) + PI / 2
+        val nueva = Elipse(e.cx + cx, e.cy + cy, rn / sqrt(lMin), rn / sqrt(lMax), ang)
+        traza?.invoke("refinar: puntos=${puntos.size} antes=$e despues=$nueva")
+        // Sensatez: no muy lejos de lo medido con el borde del negro
+        val pxmm = e.pxPorMm(rn)
+        if (hypot(cx, cy) > 6 * pxmm) return null
+        if (kotlin.math.abs(nueva.pxPorMm(rn) / pxmm - 1) > 0.06) return null
+        // Cada anillo debe estar centrado cerca del ajuste conjunto
+        val buenos = porAnillo.filter { q ->
+            val s6 = q.coef
+            val dd = s6[0] * s6[2] - s6[1] * s6[1]
+            val ccx = (s6[2] * s6[3] - s6[1] * s6[4]) / dd
+            val ccy = (s6[0] * s6[4] - s6[1] * s6[3]) / dd
+            hypot(ccx - cx, ccy - cy) < 4 * pxmm
+        }
+        return nueva to buenos
+    }
+
+    internal data class Cuadrupla(val radioMm: Double, val ox: Double, val oy: Double, val coef: List<Double>)
+
+    /**
+     * Elipse de un solo anillo: a·x² + 2b·xy + c·y² − 2qx·x − 2qy·y = 1. Se devuelve escalada para
+     * que el valor en un punto sea su radio² en mm (formato [a, b, c, qx, qy, k]).
+     */
+    private fun ajustarAnillo(p: List<Pair<Double, Double>>, radioMm: Double): DoubleArray? {
+        val n = 5
+        val ata = Array(n) { DoubleArray(n) }
+        val atb = DoubleArray(n)
+        for ((x, y) in p) {
+            val f = doubleArrayOf(x * x, 2 * x * y, y * y, -2 * x, -2 * y)
+            for (i in 0 until n) {
+                atb[i] += f[i]
+                for (j in 0 until n) ata[i][j] += f[i] * f[j]
+            }
+        }
+        val s = resolver(ata, atb) ?: return null
+        val (a, b, c, qx, qy) = s
+        val det = a * c - b * b
+        if (a <= 0 || det <= 0) return null
+        val cx = (c * qx - b * qy) / det
+        val cy = (a * qy - b * qx) / det
+        val cmc = a * cx * cx + 2 * b * cx * cy + c * cy * cy
+        val esc = 1 + cmc
+        if (esc <= 0) return null
+        val f = radioMm * radioMm / esc
+        return doubleArrayOf(a * f, b * f, c * f, qx * f, qy * f, cmc * f)
+    }
+
+    private fun resolver(ata: Array<DoubleArray>, atb: DoubleArray): DoubleArray? {
+        val n = atb.size
+        for (col in 0 until n) {
+            var piv = col
+            for (r in col + 1 until n) if (kotlin.math.abs(ata[r][col]) > kotlin.math.abs(ata[piv][col])) piv = r
+            if (kotlin.math.abs(ata[piv][col]) < 1e-18) return null
+            val t = ata[col]; ata[col] = ata[piv]; ata[piv] = t
+            val tb = atb[col]; atb[col] = atb[piv]; atb[piv] = tb
+            for (r in 0 until n) if (r != col) {
+                val fct = ata[r][col] / ata[col][col]
+                for (k in col until n) ata[r][k] -= fct * ata[col][k]
+                atb[r] -= fct * atb[col]
+            }
+        }
+        return DoubleArray(n) { atb[it] / ata[it][it] }
+    }
+
+    /** Radio (mm) que corresponde al punto según la solución [a, b, c, qx, qy, k]. */
+    private fun radioConica(s: DoubleArray, x: Double, y: Double): Double {
+        val v = s[0] * x * x + 2 * s[1] * x * y + s[2] * y * y - 2 * s[3] * x - 2 * s[4] * y + s[5]
+        return sqrt(max(0.0, v))
+    }
+
+    /** Mínimos cuadrados de a·x² + 2b·xy + c·y² − 2qx·x − 2qy·y + k = R². */
+    private fun ajustarConicas(p: List<Triple<Double, Double, Double>>): DoubleArray? {
+        val n = 6
+        val ata = Array(n) { DoubleArray(n) }
+        val atb = DoubleArray(n)
+        for ((x, y, r) in p) {
+            val f = doubleArrayOf(x * x, 2 * x * y, y * y, -2 * x, -2 * y, 1.0)
+            for (i in 0 until n) {
+                atb[i] += f[i] * r * r
+                for (j in 0 until n) ata[i][j] += f[i] * f[j]
+            }
+        }
+        // Gauss con pivote
+        for (col in 0 until n) {
+            var piv = col
+            for (r in col + 1 until n) if (kotlin.math.abs(ata[r][col]) > kotlin.math.abs(ata[piv][col])) piv = r
+            if (kotlin.math.abs(ata[piv][col]) < 1e-12) return null
+            val t = ata[col]; ata[col] = ata[piv]; ata[piv] = t
+            val tb = atb[col]; atb[col] = atb[piv]; atb[piv] = tb
+            for (r in 0 until n) if (r != col) {
+                val f = ata[r][col] / ata[col][col]
+                for (k in col until n) ata[r][k] -= f * ata[col][k]
+                atb[r] -= f * atb[col]
+            }
+        }
+        return DoubleArray(n) { atb[it] / ata[it][it] }
     }
 
     internal fun otsu(px: ByteArray): Int {
@@ -363,13 +711,15 @@ internal object Morfo {
     }
 
     /** Pone a true los huecos (zonas false sin salida al borde) de área como mucho [maxArea]. */
-    fun rellenarHuecos(m: BooleanArray, w: Int, h: Int, maxArea: Int): BooleanArray {
+    fun rellenarHuecos(m: BooleanArray, w: Int, h: Int, maxArea: Int, condicion: (IntArray) -> Boolean = { true }): BooleanArray {
         val inv = BooleanArray(m.size) { !m[it] }
         val out = m.copyOf()
         for (c in componentes(inv, w, h)) {
             if (c.x0 == 0 || c.y0 == 0 || c.x1 == w - 1 || c.y1 == h - 1) continue
             if (c.area > maxArea) continue
-            c.pixeles?.forEach { out[it] = true }
+            val px = c.pixeles ?: continue
+            if (!condicion(px)) continue
+            px.forEach { out[it] = true }
         }
         return out
     }
@@ -398,6 +748,7 @@ internal object Morfo {
         return out
     }
 
+    fun dilatar(m: BooleanArray, w: Int, h: Int, r: Int) = pasada(m, w, h, r, true)
     fun cerrar(m: BooleanArray, w: Int, h: Int, r: Int) = pasada(pasada(m, w, h, r, true), w, h, r, false)
     fun abrir(m: BooleanArray, w: Int, h: Int, r: Int) = pasada(pasada(m, w, h, r, false), w, h, r, true)
 }
